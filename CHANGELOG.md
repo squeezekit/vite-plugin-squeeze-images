@@ -2,9 +2,12 @@
 
 This project follows [Semantic Versioning](https://semver.org).
 
-## Unreleased
+## 0.3.0
 
 - **Changed:** The plugin now needs Node.js 26 or later. Version 0.2.1 works with Node.js 22.12 or later
+- There is a [bundle license](docs/license.md#prices) for all SqueezeKit packages now. The limits and the prices for this plugin stay the same
+- Can be used together with the new SqueezeKit plugins for [fonts](https://github.com/squeezekit/vite-plugin-squeeze-fonts), [3D models](https://github.com/squeezekit/vite-plugin-squeeze-3d), [sounds](https://github.com/squeezekit/vite-plugin-squeeze-audio) and [videos](https://github.com/squeezekit/vite-plugin-squeeze-video), and is a part of the [bundle](https://github.com/squeezekit/vite-plugin-squeeze) for websites and games. They share one limit for work at the same time
+- There is a new command for sites that do not use Vite: [`squeezekit`](https://github.com/squeezekit/squeezekit) shows how much smaller a page can be, and makes finished websites smaller
 - Fixes the names of CSS and JavaScript files with Vue components that use `<style scoped>`. They depended on the folder of [`cacheDir`](docs/options.md#cachedir), so CI and your computer could create different names. When you update, the names of these files change once
 - Fixes the names of JavaScript files with JSX and Svelte components that show several images. They depended on which image was ready first, so two builds of the same code could create different names. When you update, the names of these files can change once
 - Fixes builds with Vite 8.4 or later that stopped with `Unable to get file name for unknown file` when CSS has a URL with a query or fragment, such as `url(./photo.png?v=2)` or `url(./sprite.svg#icon)`. These URLs stay as they are

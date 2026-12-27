@@ -24,11 +24,11 @@ Run `npm run check` and `npm test` before you say that something is done.
 | `src/index.ts`      | Entry. Returns three Vite plugins: markup, CSS marking, CSS output              |
 | `src/options.ts`    | Option types with their editor documentation, defaults, validation, environment |
 | `src/context.ts`    | What the transforms share in one build                                          |
-| `src/resolve.ts`    | From a URL in the source to a file                                              |
+| `src/resolve.ts`    | Which image files the core looks for                                            |
 | `src/srcset.ts`     | Reads `srcset` values                                                           |
 | `src/picture.ts`    | Decides on formats, widths and `sizes`                                          |
 | `src/targets.ts`    | Which formats the target browsers need                                          |
-| `src/encoder.ts`    | sharp, the cache and the limit on parallel work                                 |
+| `src/encoder.ts`    | sharp, and the names of files in the cache                                      |
 | `src/svg.ts`        | Makes SVG files smaller with SVGO from the user's project                       |
 | `src/search.ts`     | Raises the quality until details stay, and the search with `effort: 'paranoid'` |
 | `src/similarity.ts` | Measures how similar two images look                                            |
@@ -40,6 +40,8 @@ Run `npm run check` and `npm test` before you say that something is done.
 | `src/report.ts`     | What is printed after a build                                                   |
 | `types/`            | Completion for `data-srcset-*` attributes, published as it is                   |
 
+`@squeezekit/core` contains what all SqueezeKit plugins share: the cache, finding files, reading CSS, checks of options and the report. Its code is in [squeezekit/core](https://github.com/squeezekit/core). To try a change there, run `npm run build` in it and `npm install --no-save ../core` here.
+
 [docs/how-it-works.md](docs/how-it-works.md) explains the build steps.
 
 ## Rules
@@ -50,7 +52,7 @@ Run `npm run check` and `npm test` before you say that something is done.
 - Keep behavior that all file types share in `src/rewrite.ts`, not in a transform.
 - `vue`, `svelte` and `svgo` are optional. Only load them from the user's project.
 - Never delete files from the cache of a user.
-- The license is BUSL-1.1, see [docs/license.md](docs/license.md). Do not call the project open source. Do not copy code from other projects, and only add dependencies with a permissive license such as MIT or Apache 2.0, because company licenses are sold.
+- The license is BUSL-1.1, see [docs/license.md](docs/license.md). This page counts for all SqueezeKit packages, and their `LICENSE` files link to it, so never move it. Do not call the project open source. Do not copy code from other projects, and only add dependencies with a permissive license such as MIT or Apache 2.0, because company licenses are sold.
 - Do not change the terms in `LICENSE` below the parameters. The Business Source License forbids it.
 
 ## Things that are easy to get wrong
@@ -90,4 +92,4 @@ Run `npm run check` and `npm test` before you say that something is done.
 
 ## SqueezeKit packages
 
-Other packages of the family follow the same conventions: `@squeezekit/vite-plugin-squeeze-<topic>` as name, `squeeze<Topic>()` as export, for example `squeezeImages()`, the option names `include`, `exclude`, `encode`, `cacheDir`, `concurrency`, `onError` and `report`, environment variables that start with `SQUEEZEKIT_<TOPIC>_`, the cache in `node_modules/.cache/squeezekit/<topic>`, and `squeezekit-<topic>` as skill name.
+The other packages (fonts, 3D, audio, video and the bundle) follow the same conventions: `@squeezekit/vite-plugin-squeeze-<topic>` as name, `squeeze<Topic>()` as export, for example `squeezeImages()`, the option names `include`, `exclude`, `encode`, `cacheDir`, `concurrency`, `onError` and `report`, environment variables that start with `SQUEEZEKIT_<TOPIC>_`, the cache in `node_modules/.cache/squeezekit/<topic>`, and `squeezekit-<topic>` as skill name.

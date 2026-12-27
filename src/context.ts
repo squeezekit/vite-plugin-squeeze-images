@@ -1,5 +1,6 @@
 import { readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
+import { defaultCacheDir, fail, fingerprint } from '@squeezekit/core'
 import { createFilter, type ResolvedConfig } from 'vite'
 import sharp from 'sharp'
 import { Encoder, digest, type SourceImage, type Variant } from './encoder.ts'
@@ -48,20 +49,15 @@ export interface Context {
 /** What Vite uses when a function for `build.assetsInlineLimit` returns nothing. */
 const INLINE_LIMIT = 4096
 
-function defaultCacheDir(config: ResolvedConfig): string {
-  const parent = path.dirname(config.cacheDir)
-  return path.basename(parent) === 'node_modules'
-    ? path.join(parent, '.cache/squeezekit/image')
-    : path.join(config.cacheDir, 'squeezekit/image')
-}
-
 export function createContext(
   options: ResolvedOptions,
   config: ResolvedConfig,
   last = true,
   svgo?: SvgOptimizer,
 ): Context {
-  const cacheDir = options.cacheDir ? path.resolve(config.root, options.cacheDir) : defaultCacheDir(config)
+  const cacheDir = options.cacheDir
+    ? path.resolve(config.root, options.cacheDir)
+    : defaultCacheDir(config, 'image')
   const report = new Report(config.root, config.logger, options.report)
   const dev = config.command === 'serve'
   const effort = dev ? options.effort.dev : options.effort.build
@@ -90,7 +86,7 @@ export function createContext(
   })
   const selected = createFilter(options.include, options.exclude, { resolve: config.root })
   // When the plugin is used twice, the second one must not process results of the first.
-  const caches = [cacheDir, defaultCacheDir(config)].map((folder) => folder + path.sep)
+  const caches = [cacheDir, defaultCacheDir(config, 'image')].map((folder) => folder + path.sep)
   const filter = (file: string): boolean =>
     !caches.some((folder) => path.normalize(file).startsWith(folder)) && selected(file)
   const { include, exclude, minSize, dropLarger } = options
@@ -109,11 +105,7 @@ export function createContext(
     build.assetsInlineLimit,
   ]
   settings.push(sharp.versions.sharp)
-  const id = digest(
-    JSON.stringify(settings, (_, value) =>
-      value instanceof RegExp || typeof value === 'function' ? String(value) : value,
-    ),
-  )
+  const id = digest(fingerprint(settings))
 
   const publicDir = config.publicDir && build.copyPublicDir && path.normalize(config.publicDir) + path.sep
   const used = (image: SourceImage): void => {
@@ -166,14 +158,6 @@ export function createContext(
       const content = await readFile(shipped)
       return limit(source, content) ?? content.length < INLINE_LIMIT
     },
-    fail(error, id, line) {
-      const reason = error instanceof Error ? error.message : String(error)
-      const message = `${report.relative(id)}:${line} ${reason}`
-      if (options.onError === 'warn') {
-        report.warn(message)
-        return
-      }
-      throw Object.assign(new Error(message, { cause: error }), { id, loc: { file: id, line, column: 0 } })
-    },
+    fail: (error, id, line) => fail(report, options.onError, error, id, line),
   }
 }

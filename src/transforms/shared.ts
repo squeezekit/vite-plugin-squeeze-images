@@ -1,4 +1,5 @@
 import path from 'node:path'
+import { walk, type Node } from '@squeezekit/core'
 import type MagicString from 'magic-string'
 import { normalizePath, parseSync } from 'vite'
 import type { Candidate } from '../picture.ts'
@@ -61,20 +62,7 @@ export class Imports {
   }
 }
 
-/** A syntax tree node. Parsers disagree on types, so transforms check what they use. */
-// oxlint-disable-next-line typescript/no-explicit-any
-export type Node = any
-
-/** Calls `visit` for every node, parents first. Return `false` to skip the children. */
-export function walk(node: Node, visit: (node: Node) => boolean | void): void {
-  if (!node || typeof node !== 'object') return
-  if (Array.isArray(node)) {
-    for (const child of node) walk(child, visit)
-    return
-  }
-  if (typeof node.type === 'string' && visit(node) === false) return
-  for (const key in node) if (key !== 'parent') walk(node[key], visit)
-}
+export { walk, type Node }
 
 /** Resolves an import of an image to its file, or `undefined` when it is something else. */
 export type ResolveImport = (specifier: string) => Promise<string | undefined>

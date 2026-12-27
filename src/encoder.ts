@@ -1,8 +1,7 @@
-import { createHash, randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises'
-import { availableParallelism } from 'node:os'
+import { readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
+import { Cache, digest, safeStem, type Variant } from '@squeezekit/core'
 import sharp, { type Sharp } from 'sharp'
 import { OptionError, type EncodeOptions } from './options.ts'
 import { SEARCH_VERSION, findSmallest, keepDetails, type Trial } from './search.ts'
@@ -66,12 +65,7 @@ export interface SourceImage {
   compressed: boolean
 }
 
-export interface Variant {
-  file: string
-  bytes: number
-  /** True when the file was already in the cache before this build. */
-  cached: boolean
-}
+export { digest, type Variant }
 
 /** A file that is only created when a browser asks for it. */
 export interface Prepared {
@@ -107,25 +101,6 @@ export interface EncoderConfig {
   onVariant?: (variant: Variant) => void
 }
 
-/** A short hash that identifies some content. */
-export const digest = (...parts: (string | Buffer)[]): string => {
-  const hash = createHash('sha256')
-  for (const part of parts) hash.update(part)
-  return hash.digest('hex').slice(0, 16)
-}
-
-/** ASCII file name without characters that need escaping in a `srcset`. */
-function safeStem(file: string): string {
-  const stem = path
-    .parse(file)
-    .name.replace(/ı/g, 'i')
-    .normalize('NFKD')
-    .replace(/\p{M}/gu, '')
-    .replace(/[^\w.-]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-  return stem || 'image'
-}
-
 /** sharp only decodes the first frame of an animated PNG, so we have to notice them ourselves. */
 function isAnimatedPng(bytes: Buffer): boolean {
   let offset = 8
@@ -155,33 +130,19 @@ function isLossyWebp(bytes: Buffer): boolean {
 const prepared = new Set<string>()
 export const isPrepared = (file: string): boolean => prepared.has(path.normalize(file))
 
-function limiter(limit: number): <T>(task: () => Promise<T>) => Promise<T> {
-  let active = 0
-  const waiting: (() => void)[] = []
-  return async (task) => {
-    if (active >= limit) await new Promise<void>((resolve) => waiting.push(resolve))
-    else active++
-    try {
-      return await task()
-    } finally {
-      const next = waiting.shift()
-      if (next) next()
-      else active--
-    }
-  }
-}
-
 export class Encoder {
   readonly #config: EncoderConfig
-  readonly #run: ReturnType<typeof limiter>
+  readonly #cache: Cache
   readonly #sources = new Map<string, { stamp: string; image: Promise<SourceImage> }>()
-  readonly #variants = new Map<string, Promise<Variant>>()
   readonly #prepared = new Map<string, Prepared>()
 
   constructor(config: EncoderConfig) {
     this.#config = config
-    const automatic = Math.min(8, Math.max(1, Math.floor(availableParallelism() / 2)))
-    this.#run = limiter(config.concurrency ?? automatic)
+    this.#cache = new Cache({
+      dir: config.cacheDir,
+      concurrency: config.concurrency,
+      refresh: config.refresh,
+    })
   }
 
   async inspect(file: string): Promise<SourceImage> {
@@ -286,7 +247,7 @@ export class Encoder {
       sharp.versions.sharp ?? '',
       measure ? JSON.stringify([SEARCH_VERSION, measure.search, measure.chosen[format], quality]) : '',
     )
-    return { key, name: `${safeStem(source.file)}-${width}w.${EXTENSION[format]}`, settings }
+    return { key, name: `${safeStem(source.file, 'image')}-${width}w.${EXTENSION[format]}`, settings }
   }
 
   /** Photos get smaller with lossy frames, and recordings of a screen with lossless ones. */
@@ -358,28 +319,6 @@ export class Encoder {
 
   /** Creates a file in the cache, unless this or an earlier build already did. The key identifies its content. */
   store(key: string, name: string, create: () => Promise<Buffer>): Promise<Variant> {
-    const target = path.join(this.#config.cacheDir, key, name)
-    let variant = this.#variants.get(target)
-    if (!variant) {
-      variant = this.#produce(target, create)
-      this.#variants.set(target, variant)
-      // In dev, a file that failed can be asked for again.
-      variant.catch(() => this.#variants.delete(target))
-    }
-    return variant
-  }
-
-  async #produce(target: string, create: () => Promise<Buffer>): Promise<Variant> {
-    const existing = await stat(target).catch(() => undefined)
-    if (existing && !this.#config.refresh) return { file: target, bytes: existing.size, cached: true }
-    return this.#run(async () => {
-      const output = await create()
-      await mkdir(path.dirname(target), { recursive: true })
-      // Rename is atomic, so an interrupted build never leaves half a file in the cache.
-      const temporary = `${target}.${randomUUID()}.tmp`
-      await writeFile(temporary, output)
-      await rename(temporary, target)
-      return { file: target, bytes: output.length, cached: false }
-    })
+    return this.#cache.store(key, name, create)
   }
 }

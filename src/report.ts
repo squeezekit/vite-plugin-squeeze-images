@@ -1,4 +1,4 @@
-import path from 'node:path'
+import { Messages, formatBytes } from '@squeezekit/core'
 import type { Logger } from 'vite'
 import type { FormatSet } from './picture.ts'
 import type { SourceImage } from './encoder.ts'
@@ -7,13 +7,6 @@ import type { ResolvedOptions } from './options.ts'
 const NAME = '@squeezekit/vite-plugin-squeeze-images'
 const SERVER_RECIPE =
   'https://github.com/squeezekit/vite-plugin-squeeze-images/blob/main/docs/recipes.md#prerendered-and-server-rendered-sites'
-
-export const formatBytes = (bytes: number): string =>
-  bytes < 1000
-    ? `${bytes} B`
-    : bytes < 1e6
-      ? `${(bytes / 1000).toFixed(1)} kB`
-      : `${(bytes / 1e6).toFixed(2)} MB`
 
 export interface NamedFile {
   name: string
@@ -49,39 +42,15 @@ function alsoCopied(files: Map<string, number>): string {
 }
 
 /** Collects what happened during a build and prints it once at the end. */
-export class Report {
+export class Report extends Messages {
   readonly #images = new Map<string, Entry>()
-  readonly #cached = new Set<string>()
-  readonly #created = new Set<string>()
-  /** Survives `print`, because a build can have several environments. */
-  readonly #known = new Set<string>()
-  readonly #skipped = new Map<string, string>()
   readonly #icons = new Map<string, Map<string, number>>()
-  readonly #warned = new Set<string>()
   readonly #compressed = new Set<string>()
   readonly #copied = new Map<string, number>()
   #searching = false
-  readonly #root: string
-  readonly #logger: Logger
-  readonly #level: ResolvedOptions['report']
 
   constructor(root: string, logger: Logger, level: ResolvedOptions['report']) {
-    this.#root = root
-    this.#logger = logger
-    this.#level = level
-  }
-
-  /** The path from the Vite root, with forward slashes on Windows too, like in Vite's own messages. */
-  relative(file: string): string {
-    return path.relative(this.#root, file).replaceAll(path.sep, '/') || file
-  }
-
-  /** Counts a generated file. Files that this build already produced are not counted twice. */
-  variant(file: string, cached: boolean): void {
-    if (this.#created.has(file)) return
-    if (cached || this.#known.has(file)) this.#cached.add(file)
-    else this.#created.add(file)
-    this.#known.add(file)
+    super(NAME, root, logger, level)
   }
 
   optimized(image: Pick<SourceImage, 'file' | 'bytes'>, sets: Pick<FormatSet, 'candidates'>[]): void {
@@ -105,16 +74,6 @@ export class Report {
     this.#icons.set(source, known)
   }
 
-  skipped(where: string, url: string, reason: string): void {
-    this.#skipped.set(`${where} ${url}`, reason)
-  }
-
-  warn(message: string): void {
-    if (this.#warned.has(message)) return
-    this.#warned.add(message)
-    this.#logger.warn(`[${NAME}] ${message}`)
-  }
-
   /** Remembers an image that lost quality before it was used here. Dev says so at once. */
   compressed(file: string, now: boolean): void {
     if (now) this.warn(alreadyCompressed([this.relative(file)]))
@@ -128,31 +87,31 @@ export class Report {
 
   /** Explains once why encoding takes so long. */
   searching(): void {
-    if (this.#searching || this.#level === false) return
+    if (this.#searching || this.level === false) return
     this.#searching = true
-    this.#logger.info(
-      `\n[${NAME}] Trying many settings for each image, because "effort" is "paranoid". ` +
+    this.info(
+      `Trying many settings for each image, because "effort" is "paranoid". ` +
         'This can take minutes. The next build uses the results from the cache.',
     )
   }
 
   /** `written` is false for a build that only refers to image files, like most server builds. */
   print(written = true): void {
-    if (this.#level !== false && this.#compressed.size > 0) {
+    if (this.level !== false && this.#compressed.size > 0) {
       this.warn(alreadyCompressed([...this.#compressed].toSorted()))
     }
     this.#compressed.clear()
-    if (this.#level !== false && this.#copied.size > 0) this.warn(alsoCopied(this.#copied))
+    if (this.level !== false && this.#copied.size > 0) this.warn(alsoCopied(this.#copied))
     this.#copied.clear()
-    if (this.#level === false || this.#images.size + this.#skipped.size + this.#icons.size === 0) return
+    if (this.level === false || this.#images.size + this.reasons.size + this.#icons.size === 0) return
     const lines: string[] = []
-    if (this.#level === 'verbose') {
+    if (this.level === 'verbose') {
       for (const [file, { before, after, files }] of this.#images) {
         lines.push(
           `  ${this.relative(file)}  ${formatBytes(before)} -> ${formatBytes(after)}  (${files.size} files)`,
         )
       }
-      for (const [where, reason] of this.#skipped) lines.push(`  skipped ${where}: ${reason}`)
+      for (const [where, reason] of this.reasons) lines.push(`  skipped ${where}: ${reason}`)
     }
     const entries = [...this.#images.values()]
     if (entries.length > 0) {
@@ -163,7 +122,7 @@ export class Report {
       const files = new Set(entries.flatMap((entry) => [...entry.files])).size
       lines.unshift(
         `${images} -> ${files} files, ${formatBytes(before)} -> ${formatBytes(after)} at full size (-${saved}%), ` +
-          `${this.#created.size} encoded, ${this.#cached.size} from cache`,
+          `${this.counts.created} encoded, ${this.counts.cached} from cache`,
       )
       if (!written && files > 0) {
         lines.push(
@@ -176,14 +135,12 @@ export class Report {
       const total = [...files.values()].reduce((sum, bytes) => sum + bytes, 0)
       const list = [...files].map(([name, bytes]) => `\n  ${name}  ${formatBytes(bytes)}`)
       const count = `${files.size} icon${files.size === 1 ? '' : 's'}`
-      return `${this.relative(source)} -> ${count}, ${formatBytes(total)}${this.#level === 'verbose' ? list.join('') : ''}`
+      return `${this.relative(source)} -> ${count}, ${formatBytes(total)}${this.level === 'verbose' ? list.join('') : ''}`
     })
-    for (const line of icons) this.#logger.info(`\n[${NAME}] ${line}`)
-    if (lines.length > 0) this.#logger.info(`\n[${NAME}] ${lines.join('\n')}`)
+    for (const line of icons) this.info(line)
+    if (lines.length > 0) this.info(lines.join('\n'))
     this.#images.clear()
-    this.#skipped.clear()
+    this.clear()
     this.#icons.clear()
-    this.#cached.clear()
-    this.#created.clear()
   }
 }

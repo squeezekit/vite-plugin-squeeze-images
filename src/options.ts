@@ -1,3 +1,4 @@
+import { OptionChecks, OptionError as CoreError, isOn, show, splitList, suggest } from '@squeezekit/core'
 import sharp, {
   type AvifOptions,
   type JpegOptions,
@@ -328,43 +329,19 @@ const EFFORTS: Record<Effort, { avif: number; webp: number; jxl: number; measure
 }
 const isEffort = (value: unknown): value is Effort => typeof value === 'string' && value in EFFORTS
 
-const PREFIX = '[@squeezekit/vite-plugin-squeeze-images]'
+const NAME = '@squeezekit/vite-plugin-squeeze-images'
 
-export class OptionError extends Error {
-  override name = 'OptionError'
+export class OptionError extends CoreError {
   constructor(message: string) {
-    super(`${PREFIX} ${message}`)
+    super(NAME, message)
   }
 }
 
-function distance(a: string, b: string): number {
-  let row = Array.from({ length: b.length + 1 }, (_, i) => i)
-  for (let i = 1; i <= a.length; i++) {
-    const next = [i]
-    for (let j = 1; j <= b.length; j++) {
-      next[j] = Math.min(row[j]! + 1, next[j - 1]! + 1, row[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1))
-    }
-    row = next
-  }
-  return row[b.length]!
-}
+export { splitList }
 
-function suggest(input: string, known: readonly string[]): string {
-  const [best] = known
-    .map((name) => ({ name, d: distance(input.toLowerCase(), name.toLowerCase()) }))
-    .sort((a, b) => a.d - b.d)
-  return best && best.d <= Math.max(2, Math.floor(best.name.length / 3))
-    ? ` Did you mean "${best.name}"?`
-    : ` Available: ${known.join(', ')}.`
-}
-
-const show = (value: unknown): string => JSON.stringify(value) ?? String(value)
-
-function checkKeys(object: object, known: readonly string[], label: string): void {
-  for (const key of Object.keys(object)) {
-    if (!known.includes(key)) throw new OptionError(`Unknown ${label} "${key}".${suggest(key, known)}`)
-  }
-}
+const check: OptionChecks = new OptionChecks(NAME)
+const checkKeys = check.keys.bind(check)
+const positiveInteger = check.positiveInteger.bind(check)
 
 export function parseFormats(input: readonly string[], source: string): ImageFormat[] {
   if (input.length === 0) throw new OptionError(`${source} must list at least one format.`)
@@ -389,20 +366,6 @@ export function parseWidths(input: readonly number[], source: string, noun = 'wi
     }
   }
   return [...new Set(input)].sort((a, b) => a - b)
-}
-
-export function splitList(value: string): string[] {
-  return value
-    .split(',')
-    .map((part) => part.trim())
-    .filter(Boolean)
-}
-
-function positiveInteger(value: number, source: string): number {
-  if (!Number.isInteger(value) || value < 1) {
-    throw new OptionError(`${source} must be a positive whole number, got ${show(value)}.`)
-  }
-  return value
 }
 
 function isColor(value: unknown): value is string {
@@ -496,9 +459,6 @@ export function secondTry(effort: Effort, chosen: ResolvedOptions['chosen']): { 
 export function measureFor(effort: Effort, chosen: ResolvedOptions['chosen']): Measure | undefined {
   return EFFORTS[effort].measured ? { chosen, search: effort === 'paranoid' } : undefined
 }
-
-const isOn = (value: string | undefined): boolean =>
-  value !== undefined && !['', '0', 'false'].includes(value.toLowerCase())
 
 const ENV = 'SQUEEZEKIT_IMAGE_'
 

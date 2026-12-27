@@ -4,7 +4,8 @@ import { readFile } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { normalizePath, type Plugin, type ResolvedConfig, type Rolldown } from 'vite'
+import { removeUnused, sourceFinder, textOf, updateMetadata } from '@squeezekit/core'
+import { normalizePath, type Plugin, type ResolvedConfig } from 'vite'
 import { createContext, type Context } from './context.ts'
 import { MIME, checkJxl, type Prepared, type SourceFormat } from './encoder.ts'
 import { writeIcons } from './favicon.ts'
@@ -34,56 +35,6 @@ async function loadCompiler<T extends { parse: unknown }>(root: string, name: st
   const file = createRequire(path.join(root, 'package.json')).resolve(name)
   const module = (await import(pathToFileURL(file).href)) as T & { default?: T }
   return typeof module.parse === 'function' ? module : module.default!
-}
-
-const textOf = (source: string | Uint8Array): string =>
-  typeof source === 'string' ? source : Buffer.from(source).toString()
-
-/** Looks for the name of an output file in a text, also in the form that it has in a URL. */
-function mentions(text: string, fileName: string): boolean {
-  const base = path.posix.basename(fileName)
-  return text.includes(base) || text.includes(encodeURI(base))
-}
-
-/**
- * Tells Vite which images the stylesheets of a script use now. Its manifests are written
- * after this, and servers preload what they list.
- */
-function updateMetadata(
-  bundle: Rolldown.OutputBundle,
-  replaced: Map<string, Set<string>>,
-  cssCodeSplit: boolean,
-): void {
-  const sheets = Object.values(bundle).flatMap((file) =>
-    file.type === 'asset' && file.fileName.endsWith('.css')
-      ? { name: file.fileName, css: textOf(file.source) }
-      : [],
-  )
-  for (const file of Object.values(bundle)) {
-    if (file.type !== 'chunk' || !file.viteMetadata) continue
-    const { importedAssets: assets, importedCss } = file.viteMetadata
-    // Without `cssCodeSplit`, Vite does not say that a script needs the only stylesheet.
-    // Stylesheets that a script imports with `?url` are assets.
-    const own = sheets.filter(({ name }) => !cssCodeSplit || importedCss.has(name) || assets.has(name))
-    const texts = [file.code, ...own.map(({ css }) => css)]
-    for (const [name, names] of replaced) {
-      if (!assets.has(name)) continue
-      // The script can use the original as well, and so can CSS that stays as it is.
-      if (!texts.some((text) => mentions(text, name))) assets.delete(name)
-      for (const added of names) assets.add(added)
-    }
-  }
-}
-
-/** Removes images from the output that nothing refers to any more. */
-function removeUnused(bundle: Rolldown.OutputBundle, names: Iterable<string>): void {
-  const texts = Object.entries(bundle).flatMap(([fileName, file]) => {
-    if (file.type === 'chunk') return file.code
-    return /\.(?:css|html|json|webmanifest|svg|js)$/.test(fileName) ? textOf(file.source) : []
-  })
-  for (const name of names) {
-    if (name in bundle && !texts.some((text) => mentions(text, name))) delete bundle[name]
-  }
 }
 
 /** Encodes an image that the browser asks for in dev, and sends it. */
@@ -302,19 +253,10 @@ export function squeezeImages(options: ImageOptions = {}): Plugin[] {
         emit,
       })
       if (!resolved.css) return
-      const { root, publicDir } = context.config
       const replaced = new Map<string, Set<string>>()
       const outputFor = (fileName: string): CssOutput => ({
         fileName,
-        sourceOf(name) {
-          const emitted = bundle[name]
-          const original = emitted?.type === 'asset' ? emitted.originalFileNames[0] : undefined
-          const candidates = [
-            original && path.resolve(root, original),
-            publicDir && path.join(publicDir, name),
-          ]
-          return candidates.find((file) => file && IMAGE_FILE.test(file) && existsSync(file)) || undefined
-        },
+        sourceOf: sourceFinder(bundle, context.config, IMAGE_FILE),
         emit,
         replaced: (name, by) => void replaced.set(name, new Set([...(replaced.get(name) ?? []), ...by])),
       })
@@ -328,7 +270,7 @@ export function squeezeImages(options: ImageOptions = {}): Plugin[] {
           if (source.includes('#sqk-')) file.source = await transformCss(context, source, outputFor(fileName))
         }
       }
-      updateMetadata(bundle, replaced, this.environment.config.build.cssCodeSplit)
+      updateMetadata(bundle, replaced, this.environment.config.build)
       if (resolved.app) removeUnused(bundle, replaced.keys())
     },
     writeBundle() {
