@@ -1,4 +1,4 @@
-<img src="https://raw.githubusercontent.com/squeezekit/vite-plugin-squeeze-images/main/.github/brand/image.svg" width="96" height="96" alt="" />
+<img src="https://raw.githubusercontent.com/squeezekit/vite-plugin-squeeze-images/main/.github/brand/banner.png" width="100%" alt="Squeeze Images: responsive AVIF and WebP images at build time" />
 
 # @squeezekit/vite-plugin-squeeze-images
 
