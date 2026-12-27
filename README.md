@@ -156,9 +156,24 @@ There is also an [llms.txt](llms.txt) with a short summary and links to all docu
 ## What it does not do
 
 - **Images only known at runtime**, such as `<img src={user.avatar}>`, and remote images. Use an image CDN for those.
-- **Animated WebP and PNG.** They are left as they are. Animated GIFs are converted.
+- **Animated WebP and PNG.** They are left as they are for now. Animated GIFs are converted.
 - **Angular.** Its build does not use Vite. [Why](docs/frameworks.md#angular).
-- **Astro, Markdown and MDX files.** Images in components they use are processed.
+- **Astro, Markdown and MDX files**, for now. Images in components they use are processed.
+
+Some of this is on the [roadmap](#roadmap).
+
+## Roadmap
+
+Ideas for the next versions. They have no dates yet, and the order can change. If you need one of them, or something else, please [open an issue](https://github.com/squeezekit/vite-plugin-squeeze-images/issues).
+
+- **Preload links.** `<link rel="preload" as="image">` should load the new file. Today it still loads the original, in addition to the new one.
+- **Images in `public/` that only your scripts know**, such as `:src="project.logo"`. They should get smaller and keep their name and format. The report should also not say "Image not found" when such a file exists.
+- **Markdown, MDX and Astro files.** Images in them should get the same markup as in HTML.
+- **HTML templates of frameworks**, such as `app.html` of SvelteKit, and icons in components.
+- **Icons for dark mode**, which are links with a `media` attribute.
+- **Animated WebP and PNG files.** They should get smaller like animated GIFs.
+- **JPEG XL**, as soon as [sharp](https://sharp.pixelplumbing.com) can write it. The [`formats`](docs/options.md#formats) option is ready for it.
+- **Automatic tests with frameworks**, such as SvelteKit, React Router and Nuxt.
 
 ## Contributing
 
