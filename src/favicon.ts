@@ -4,10 +4,21 @@ import path from 'node:path'
 import type { Context } from './context.ts'
 import type { Variant } from './encoder.ts'
 import { ICO_LIMIT, IconMaker, TOUCH_SIZE, readIcon, type IconSource } from './icons.ts'
-import { OptionError, type FaviconOptions } from './options.ts'
+import type { FaviconOptions } from './options.ts'
 import { Skip, planWidths } from './picture.ts'
 import { resolveImage } from './resolve.ts'
-import { PREFIX, explain, find, lineAt, removal, type Edit, type Job, type Tag } from './rewrite.ts'
+import {
+  PREFIX,
+  checkLink,
+  explain,
+  find,
+  hasRel,
+  lineAt,
+  removal,
+  type Edit,
+  type Job,
+  type Tag,
+} from './rewrite.ts'
 import { relativeUrls } from './transforms/shared.ts'
 
 /** What one HTML file needs when the output is written. */
@@ -23,8 +34,6 @@ const MANIFESTS = { pattern: /\.(?:json|webmanifest)$/i, name: 'JSON or WEBMANIF
 /** Android uses the small one on the home screen and the large one while an app starts. */
 const MANIFEST_SIZES = [192, 512]
 
-const hasRel = (link: Tag, pattern: RegExp): boolean =>
-  (find(link, 'rel')?.value ?? '').split(/\s+/).some((token) => pattern.test(token))
 const isIcon = (link: Tag): boolean => hasRel(link, /^icon$/i)
 const isTouchIcon = (link: Tag): boolean => hasRel(link, /^apple-touch-icon(?:-precomposed)?$/i)
 const isManifest = (link: Tag): boolean => hasRel(link, /^manifest$/i)
@@ -182,12 +191,7 @@ export async function rewriteFavicon(job: LinkJob, links: Tag[]): Promise<void> 
   let edits: Edit[] = []
   let skipped = false
   try {
-    if (attributes.some(({ name }) => name === 'vite-ignore')) throw new Skip('vite-ignore')
-    const unknown = own.find(({ name }) => name !== `${PREFIX}ignore`)
-    if (unknown) {
-      throw new OptionError(`"${unknown.name}" does not work on <link>. Available: ${PREFIX}ignore.`)
-    }
-    if (own.length > 0) throw new Skip('data-srcset-ignore')
+    checkLink(attributes)
     // Dev shows the icon as it is, like it does for all images.
     if (!context.dev) edits = await planIcons(job, links, favicon)
   } catch (error) {

@@ -50,6 +50,10 @@ One `<link rel="icon" href="./src/logo.svg" />` in an HTML file is enough. The b
 - If the logo has transparent parts, set `favicon: { background: '#…' }` to a color that suits it. For a colored square with round corners, use its color and `padding: 0`.
 - Only links in HTML files are processed, not those in components or in `app.html` of SvelteKit.
 
+## Preload
+
+For a large image at the top that a script or stylesheet shows, add `<link rel="preload" as="image" href="/src/hero.jpg" fetchpriority="high" />` to the HTML file, with the path of the original. The build changes it to the new files. Do not write `imagesrcset` or paths of generated files by hand. Links in components and in templates such as `app.html` of SvelteKit are not changed, so do not add them there: browsers would load the original in addition to the new file.
+
 ## Mobile apps
 
 If the project has a `capacitor.config` file, the build goes into an app, and every file makes it larger. Set `app: true`. If the project is also a website, run the build of the app with `SQUEEZEKIT_IMAGE_APP=1` instead, before `npx cap sync`. Move images from `public/` next to the code, because Vite copies that folder into the app as it is. Do not use the plugin for app icons and splash screens; `@capacitor/assets` creates those.

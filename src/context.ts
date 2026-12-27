@@ -7,6 +7,7 @@ import { Encoder, digest, type SourceImage, type Variant } from './encoder.ts'
 import type { PageIcons } from './favicon.ts'
 import { measureFor, secondTry, settingsFor, type ResolvedOptions } from './options.ts'
 import { Skip, planImage, type Plan, type PlanRequest } from './picture.ts'
+import type { Shown } from './preload.ts'
 import { Report } from './report.ts'
 import type { SvgOptimizer } from './svg.ts'
 import { chooseFormats, type FormatChoice } from './targets.ts'
@@ -29,6 +30,8 @@ export interface Context {
   preview: boolean
   /** What the icons of each HTML file still need when the output is written. */
   icons: Map<string, PageIcons>
+  /** What browsers load for the changed images of each file, for links that preload them. */
+  shown: Map<string, Shown[]>
   /** Whether the `include` and `exclude` options select this image. */
   accepts(file: string): boolean
   /** Plans and encodes an image. Throws `Skip` when it should be left alone. */
@@ -126,6 +129,7 @@ export function createContext(
     dev,
     preview: effort === false,
     icons: new Map(),
+    shown: new Map(),
     accepts: (file) => filter(file),
     async plan(request) {
       if (request.entries.some((entry) => !filter(entry.file))) throw new Skip('excluded by include/exclude')

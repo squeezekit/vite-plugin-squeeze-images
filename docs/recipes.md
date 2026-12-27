@@ -103,6 +103,31 @@ The plugin does not change how images are loaded. For the main image at the top 
 <img src="./gallery.jpg" loading="lazy" alt="" />
 ```
 
+A browser finds an image late when a script or a stylesheet shows it. Tell it about the image in the HTML file, with the path of your original:
+
+```html
+<link rel="preload" as="image" href="/src/hero.jpg" fetchpriority="high" />
+```
+
+The plugin changes this link, so that browsers load the same new file that the page shows:
+
+```html
+<link
+  rel="preload"
+  as="image"
+  type="image/avif"
+  imagesrcset="/assets/hero-480w-DlSrf-kP.avif 480w, /assets/hero-800w-Cls4-Y9C.avif 800w"
+  imagesizes="(max-width: 800px) 100vw, 800px"
+  fetchpriority="high"
+/>
+```
+
+- It works for images in the same HTML file, in React, Vue and Svelte components, and in CSS backgrounds.
+- When several elements show the image, the link follows the first one without `loading="lazy"`.
+- The link stays as it is when nothing shows the image, for example because a script draws it, and when `sizes` is only known at runtime.
+- Links in components, and those that a script or a server creates, stay as they are. So do links to backgrounds and to images in components in dev.
+- To leave a link alone, add `data-srcset-ignore` to it.
+
 ## Serve the site from a subfolder or a CDN
 
 There is nothing to do in a normal build. The plugin leaves URLs to Vite, so `base` applies to generated images like to all other files.

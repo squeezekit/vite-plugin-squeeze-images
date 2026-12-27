@@ -10,10 +10,11 @@ import { createContext, type Context } from './context.ts'
 import { MIME, checkJxl, type Prepared, type SourceFormat } from './encoder.ts'
 import { writeIcons } from './favicon.ts'
 import { resolveOptions, type ImageOptions } from './options.ts'
+import { finishPreloads } from './preload.ts'
 import { defaultConfig, loadGenerated, resolveGenerated } from './standalone.ts'
 import { SvgOptimizer } from './svg.ts'
 import { markCss, shrinkInlined, transformCss, transformScript, type CssOutput } from './transforms/css.ts'
-import { transformHtml } from './transforms/html.ts'
+import { linksIn, transformHtml } from './transforms/html.ts'
 import { transformJsx } from './transforms/jsx.ts'
 import { transformSvelte } from './transforms/svelte.ts'
 import { transformVue } from './transforms/vue.ts'
@@ -203,6 +204,7 @@ export function squeezeImages(options: ImageOptions = {}): Plugin[] {
           },
         }
         const watched = watching(context, (image) => this.addWatchFile(image))
+        context.shown.delete(file)
         let output
         if (kind === 'vue') {
           if (resolved.vue)
@@ -252,15 +254,15 @@ export function squeezeImages(options: ImageOptions = {}): Plugin[] {
         write: (fileName, source) => void this.emitFile({ type: 'asset', fileName, source }),
         emit,
       })
-      if (!resolved.css) return
       const replaced = new Map<string, Set<string>>()
+      const sourceOf = sourceFinder(bundle, context.config, IMAGE_FILE)
       const outputFor = (fileName: string): CssOutput => ({
         fileName,
-        sourceOf: sourceFinder(bundle, context.config, IMAGE_FILE),
+        sourceOf,
         emit,
         replaced: (name, by) => void replaced.set(name, new Set([...(replaced.get(name) ?? []), ...by])),
       })
-      for (const [fileName, file] of Object.entries(bundle)) {
+      for (const [fileName, file] of resolved.css ? Object.entries(bundle) : []) {
         if (file.type === 'chunk') {
           if (file.code.includes('#sqk-')) {
             file.code = await transformScript(context, file.code, outputFor(fileName))
@@ -270,8 +272,10 @@ export function squeezeImages(options: ImageOptions = {}): Plugin[] {
           if (source.includes('#sqk-')) file.source = await transformCss(context, source, outputFor(fileName))
         }
       }
+      const links = resolved.html ? { bundle, sourceOf, linksIn, inStyles: replaced } : undefined
+      const unlinked = links ? finishPreloads(context, links) : []
       updateMetadata(bundle, replaced, this.environment.config.build)
-      if (resolved.app) removeUnused(bundle, replaced.keys())
+      if (resolved.app) removeUnused(bundle, [...replaced.keys(), ...unlinked])
     },
     writeBundle() {
       if (standalone) context.report.print()

@@ -34,6 +34,7 @@ Run `npm run check` and `npm test` before you say that something is done.
 | `src/similarity.ts` | Measures how similar two images look                                            |
 | `src/rewrite.ts`    | Edits an `<img>` or `<picture>`, the same for all file types                    |
 | `src/favicon.ts`    | Completes the icon links of an HTML file and web app manifests                  |
+| `src/preload.ts`    | Lets `<link rel="preload" as="image">` load what the image loads                |
 | `src/icons.ts`      | Draws icons with sharp and packs ICO files                                      |
 | `src/transforms/`   | One file per file type. Finds images and describes the syntax as a `Dialect`    |
 | `src/standalone.ts` | Replaces what Vite does when Rolldown or Rollup runs the plugin alone           |
@@ -64,6 +65,7 @@ Run `npm run check` and `npm test` before you say that something is done.
 - New `<source>` elements are `hidden`. Without it, each one becomes an item in grid and flex layouts when the `<picture>` has `display: contents`. Write `hidden` without a value, because React leaves out `hidden=""`.
 - Browsers prefer ICO, SVG or PNG in different situations. Read `docs/favicon.md` before you change the order or the attributes of icon links.
 - `favicon.ico` is written twice: with a hash for the link, and as `/favicon.ico` for programs that do not read the HTML.
+- A preload link needs the same candidates, `sizes` and type as the first `<source>`, or browsers load two files. Every way to change an image has to say in `shown` what browsers load first.
 - The plugin can be used twice in one config. An instance must not process files that another one created, or remove its CSS markers and `data-srcset-*` attributes.
 - More effort does not always give smaller files. AVIF 6 is often larger than 4 when both look the same. Compare files with the same `similarity()`, not with the same quality number, before you change `EFFORTS`.
 - The bytes of an AVIF depend on the number of threads. `THREADS` in `src/encoder.ts` keeps them the same on every computer. Changing it changes the file names of all users.

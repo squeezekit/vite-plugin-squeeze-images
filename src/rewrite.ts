@@ -10,7 +10,9 @@ import {
   type Candidate,
   type FormatSet,
   type LocalEntry,
+  type Plan,
 } from './picture.ts'
+import type { Shown } from './preload.ts'
 import type { Resolution } from './resolve.ts'
 import { parseSrcset } from './srcset.ts'
 import { isSvg } from './svg.ts'
@@ -69,6 +71,20 @@ const OVERRIDES = ['ignore', 'widths', 'formats', 'quality']
 export const find = (tag: Tag, name: string): Attribute | undefined =>
   tag.attributes.find((attribute) => attribute.name === name)
 
+export const hasRel = (link: Tag, pattern: RegExp): boolean =>
+  (find(link, 'rel')?.value ?? '').split(/\s+/).some((token) => pattern.test(token))
+
+/** Throws when the author wants links to stay as they are. */
+export function checkLink(attributes: Attribute[]): void {
+  if (attributes.some(({ name }) => name === 'vite-ignore')) throw new Skip('vite-ignore')
+  const own = attributes.filter(({ name }) => name.startsWith(PREFIX))
+  const unknown = own.find(({ name }) => name !== `${PREFIX}ignore`)
+  if (unknown) {
+    throw new OptionError(`"${unknown.name}" does not work on <link>. Available: ${PREFIX}ignore.`)
+  }
+  if (own.length > 0) throw new Skip('data-srcset-ignore')
+}
+
 interface Overrides {
   widths?: number[]
   formats?: ImageFormat[]
@@ -120,6 +136,12 @@ export interface Job {
 
 export type Edit = (output: MagicString) => void
 
+interface Result {
+  edits: Edit[]
+  /** What browsers load first, one for each `media`. Empty when that is a file of the author. */
+  shown: Omit<Shown, 'start' | 'lazy'>[]
+}
+
 /** Finds the files behind a tag's `srcset` or `src`. */
 async function readEntries(
   tag: Tag,
@@ -162,7 +184,7 @@ async function readEntries(
 }
 
 export const removal =
-  (code: string, attribute: Attribute): Edit =>
+  (code: string, attribute: Pick<Attribute, 'start' | 'end'>): Edit =>
   (output) => {
     let start = attribute.start
     while (/\s/.test(code[start - 1] ?? '')) start--
@@ -188,6 +210,8 @@ interface Sizes {
   /** Written by the author. */
   own: boolean
   text: string
+  /** Undefined when it is only known at runtime. */
+  value?: string | undefined
 }
 
 const keepSizes: Sizes = { own: true, text: '' }
@@ -201,6 +225,27 @@ const usesWidths = (candidates: Candidate[]): boolean =>
  */
 const sizesOf = (set: FormatSet, sizes: Sizes, hadWidths: boolean): string[] =>
   usesWidths(set.candidates) && (sizes.own || !hadWidths) ? [sizes.text] : []
+
+/**
+ * Describes the set that browsers look at first. Empty when the author's `sizes` are only
+ * known at runtime, because then nobody knows which file a browser chooses.
+ */
+function show(
+  entries: LocalEntry[],
+  { sources: [source], fallback }: Pick<Plan, 'sources' | 'fallback'>,
+  sizes: Sizes,
+  hadWidths: boolean,
+): Result['shown'] {
+  const set = source ?? fallback
+  if (!set) return []
+  const type = source && MIME[source.format]
+  const [used] = sizesOf(set, sizes, hadWidths)
+  if (used !== undefined && sizes.value === undefined) return []
+  // `auto` only works in images that load late.
+  const value = used === undefined ? undefined : sizes.value?.replace(/^\s*auto\s*(?:,\s*|$)/i, '')
+  const originals = entries.map(({ file }) => file)
+  return [{ originals, candidates: set.candidates, type, sizes: value || undefined }]
+}
 
 /** Returns `width` and `height` attributes, unless they could change the layout. */
 function dimensions(job: Job, img: Tag, natural: { width: number; height: number }): string {
@@ -224,15 +269,17 @@ function dimensions(job: Job, img: Tag, natural: { width: number; height: number
 /** The `sizes` attribute for a tag: the author's own, the configured one, or a derived one. */
 function sizesFor(job: Job, tag: Tag, img: Tag, naturalWidth: number): Sizes {
   const own = find(tag, 'sizes')
-  if (own) return { own: true, text: own.raw }
+  if (own) return { own: true, text: own.raw, value: own.value }
   const { sizes } = job.context.options
-  if (sizes !== 'auto') return { own: false, text: job.dialect.attribute('sizes', sizes) }
+  const derived = (value: string): Sizes => ({
+    own: false,
+    text: job.dialect.attribute('sizes', value),
+    value,
+  })
+  if (sizes !== 'auto') return derived(sizes)
   const width = Number(find(img, 'width')?.value)
   const lazy = find(img, 'loading')?.value === 'lazy'
-  return {
-    own: false,
-    text: job.dialect.attribute('sizes', autoSizes(width > 0 ? width : naturalWidth, lazy)),
-  }
+  return derived(autoSizes(width > 0 ? width : naturalWidth, lazy))
 }
 
 /** Imports the author's own relative files, for file types where Vite leaves them alone. */
@@ -301,19 +348,23 @@ async function isLocal(dialect: Dialect, src: Attribute | undefined): Promise<bo
 }
 
 /** Points an `<img>` at a smaller version of its SVG file. One file is enough for all sizes. */
-async function rewriteSvg(job: Job, img: Tag, { file }: LocalEntry): Promise<Edit[]> {
+async function rewriteSvg(job: Job, img: Tag, { file }: LocalEntry): Promise<Result> {
   const { context, dialect } = job
   if (!context.svg) throw new Skip('SVG files need the "svg" option')
   const src = find(img, 'src')!
   const smaller = context.dev ? undefined : await context.svg(file)
-  if (!smaller || smaller.file === file) return importFiles(job, img, ['src'])
+  if (!smaller || smaller.file === file) return { edits: await importFiles(job, img, ['src']), shown: [] }
   const inline = await context.inlines(file, smaller.file)
-  const text = dialect.files('src', [{ file: smaller.file, bytes: smaller.bytes, inline }])
-  return [(output) => output.overwrite(src.start, src.end, text)]
+  const candidates: Candidate[] = [{ file: smaller.file, bytes: smaller.bytes, inline }]
+  const text = dialect.files('src', candidates)
+  return {
+    edits: [(output) => output.overwrite(src.start, src.end, text)],
+    shown: [{ originals: [file], candidates }],
+  }
 }
 
 /** Wraps a lone `<img>` in a `<picture>`. */
-async function rewriteImg(job: Job, img: Tag, overrides: Overrides): Promise<Edit[]> {
+async function rewriteImg(job: Job, img: Tag, overrides: Overrides): Promise<Result> {
   const { context, dialect, code } = job
   const { options } = context
   const { entries, kind } = await readEntries(img, dialect)
@@ -333,6 +384,7 @@ async function rewriteImg(job: Job, img: Tag, overrides: Overrides): Promise<Edi
     0,
   )
   const edits: Edit[] = []
+  let shown: Result['shown'] = []
   let sources = ''
   let extra = ''
 
@@ -367,6 +419,7 @@ async function rewriteImg(job: Job, img: Tag, overrides: Overrides): Promise<Edi
     if (!plan.fallback || (kind === 'srcset' && !both)) untouched.push('src')
     edits.push(...(await importFiles(job, img, untouched)))
     if (!hadWidths) extra = dimensions(job, img, plan.images[smallest]!)
+    shown = show(entries, plan, sizes, hadWidths)
   }
 
   if (extra) edits.push((output) => output.appendLeft(img.nameEnd, extra))
@@ -381,7 +434,7 @@ async function rewriteImg(job: Job, img: Tag, overrides: Overrides): Promise<Edi
     const open = `<picture${attributes.map((attribute) => ` ${attribute}`).join('')}>${sources}`
     edits.push((output) => output.prependRight(img.start, open).appendLeft(img.end, '</picture>'))
   }
-  return edits
+  return { edits, shown }
 }
 
 /** The type of the images in an existing `<source>`. */
@@ -398,14 +451,15 @@ async function rewritePicture(
   job: Job,
   { img, picture }: Required<Pick<ImageMarkup, 'img'>> & { picture: NonNullable<ImageMarkup['picture']> },
   overrides: Overrides,
-): Promise<Edit[]> {
+): Promise<Result> {
   const { context, dialect } = job
   const { options } = context
   if (options.existing === 'skip') throw new Skip('existing <picture>, and "existing" is "skip"')
   if (picture.dynamic) throw new Skip('<picture> has children that are only known at runtime')
   if (context.preview) {
     const tags = [img, ...picture.sources]
-    return (await Promise.all(tags.map((tag) => importFiles(job, tag, ['src', 'srcset'])))).flat()
+    const imported = await Promise.all(tags.map((tag) => importFiles(job, tag, ['src', 'srcset'])))
+    return { edits: imported.flat(), shown: [] }
   }
 
   const { formats, universal, replace } = chosenFormats(context, overrides)
@@ -417,6 +471,7 @@ async function rewritePicture(
   if (!groups.has('')) groups.set('', [])
 
   const edits: Edit[] = []
+  const shown: Result['shown'] = []
   let reason: unknown
   for (const [media, sources] of groups) {
     const base = media ? sources.at(-1)! : img
@@ -454,8 +509,15 @@ async function rewritePicture(
         const index = ranking.findIndex((format: OutputFormat) => MIME[format] === type)
         return index === -1 ? Number.POSITIVE_INFINITY : index
       }
+      const nextOf = (set: FormatSet): Tag =>
+        others.find((source) => rank(typeOf(source)) > rank(MIME[set.format])) ?? base
+      // A source of the author can come first.
+      const [best] = plan.sources
+      if (others.length === 0 || (best && nextOf(best) === others[0])) {
+        shown.push(...show(entries, plan, sizes, hadWidths))
+      }
       for (const set of plan.sources) {
-        const before = others.find((source) => rank(typeOf(source)) > rank(MIME[set.format])) ?? base
+        const before = nextOf(set)
         const text = sourceTag(dialect, set, [...(media ? [media] : []), ...sizesOf(set, sizes, hadWidths)])
         edits.push((output) => output.appendLeft(before.start, text))
       }
@@ -474,7 +536,7 @@ async function rewritePicture(
     }
   }
   if (edits.length === 0 && reason) throw reason
-  return edits
+  return { edits, shown }
 }
 
 export const lineAt = (code: string, offset: number): number => code.slice(0, offset).split('\n').length
@@ -512,9 +574,13 @@ export async function rewriteImage(job: Job, markup: ImageMarkup): Promise<void>
     if (tags.some((tag) => find(tag, 'vite-ignore'))) throw new Skip('vite-ignore')
     if (own.some((attribute) => attribute.name === `${PREFIX}ignore`)) throw new Skip('data-srcset-ignore')
     const overrides = readOverrides(img)
-    edits = picture
+    const result = picture
       ? await rewritePicture(job, { img, picture }, overrides)
       : await rewriteImg(job, img, overrides)
+    edits = result.edits
+    const lazy = find(img, 'loading')?.value?.toLowerCase() === 'lazy'
+    const shown = result.shown.map((image) => ({ ...image, start: img.start, lazy }))
+    if (shown.length > 0) context.shown.set(id, [...(context.shown.get(id) ?? []), ...shown])
   } catch (error) {
     const label = find(img, 'src')?.value ?? find(img, 'srcset')?.value ?? '<img>'
     skipped = explain(context, error, id, line, label)

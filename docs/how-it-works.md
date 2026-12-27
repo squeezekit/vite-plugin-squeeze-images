@@ -17,6 +17,14 @@ CSS needs a different way, because `@import` and Sass files only exist as a whol
 1. After Vite has compiled a stylesheet, the plugin adds a marker to the URLs of local images in backgrounds, such as `hero.jpg#sqk-1a2b3c4d`. The marker contains a fingerprint of your options. If you change them, the CSS file gets a new hashed name, and visitors do not keep an old one that refers to deleted images.
 2. When Vite writes the output, the plugin replaces each marked declaration with a plain one and an `image-set()` one. This happens after minification, because minifiers would remove the plain one, which older browsers need.
 
+## Preload links
+
+A browser only uses a preloaded image when it would choose the same file again. So a `<link rel="preload" as="image">` in an HTML file gets the files, the `sizes` and the type of the first `<source>` of its image. Browsers that cannot show this format ignore the link.
+
+This happens in two steps. Images in the same HTML file are known right away. Vite reads components and stylesheets later, so links to their images change when Vite writes the output.
+
+The link has no `href` when there are several files. Browsers that do not know `imagesrcset`, such as Safari before 17.2, would load a file that the page does not use.
+
 ## Favicons
 
 The plugin finds the icon links of an HTML file and draws the missing sizes from the best one. New links point to files in the cache, like those of images. Two things have no link in the HTML that Vite could follow, so the plugin adds them when Vite writes the output: the copy at `/favicon.ico`, and the icons in a web app manifest.

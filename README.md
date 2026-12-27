@@ -166,7 +166,6 @@ Some of this is on the [roadmap](#roadmap).
 
 Ideas for the next versions. They have no dates yet, and the order can change. If you need one of them, or something else, please [open an issue](https://github.com/squeezekit/vite-plugin-squeeze-images/issues).
 
-- **Preload links.** `<link rel="preload" as="image">` should load the new file. Today it still loads the original, in addition to the new one.
 - **Images in `public/` that only your scripts know**, such as `:src="project.logo"`. They should get smaller and keep their name and format. The report should also not say "Image not found" when such a file exists.
 - **Markdown, MDX and Astro files.** Images in them should get the same markup as in HTML.
 - **HTML templates of frameworks**, such as `app.html` of SvelteKit, and icons in components.

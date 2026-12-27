@@ -3,6 +3,7 @@ import MagicString from 'magic-string'
 import { parse, type DefaultTreeAdapterTypes } from 'parse5'
 import type { Context } from '../context.ts'
 import { rewriteFavicon } from '../favicon.ts'
+import { isImagePreload, rewritePreloads } from '../preload.ts'
 import { resolveImage } from '../resolve.ts'
 import { rewriteImage, type Dialect, type ImageMarkup, type Tag } from '../rewrite.ts'
 import { escapeAttribute, relativeUrls } from './shared.ts'
@@ -62,9 +63,20 @@ function collect(node: HtmlNode, html: string, found: Found, picture?: HtmlEleme
   if ('childNodes' in node) for (const child of node.childNodes) collect(child, html, found, picture)
 }
 
+const parseHtml = (html: string): HtmlNode =>
+  parse(html, { sourceCodeLocationInfo: true, scriptingEnabled: false })
+
+/** Finds the links in an HTML file. */
+export function linksIn(html: string): Tag[] {
+  const found: Found = { images: [], links: [] }
+  collect(parseHtml(html), html, found)
+  return found.links
+}
+
 export async function transformHtml(context: Context, html: string, id: string): Promise<string> {
   const found: Found = { images: [], links: [] }
-  collect(parse(html, { sourceCodeLocationInfo: true, scriptingEnabled: false }), html, found)
+  collect(parseHtml(html), html, found)
+  context.shown.delete(id)
   if (found.images.length + found.links.length === 0) return html
 
   const from = path.dirname(id)
@@ -80,7 +92,12 @@ export async function transformHtml(context: Context, html: string, id: string):
   const job = { context, dialect, code: html, id, output }
   await Promise.all([
     ...found.images.map((markup) => rewriteImage(job, markup)),
-    rewriteFavicon(job, found.links),
+    rewriteFavicon(
+      job,
+      found.links.filter((link) => !isImagePreload(link)),
+    ),
   ])
+  // Links have to load what the images load, so the images come first.
+  await rewritePreloads(job, found.links.filter(isImagePreload))
   return output.toString()
 }

@@ -14,7 +14,7 @@ The plugin finds images in your source files, so it needs to know at build time 
 
 All `<img>` and `<picture>` elements in your HTML entry files are processed, including those inside `<noscript>` and `<template>`. Add `vite-ignore` or `data-srcset-ignore` to an element to skip it.
 
-A `<link rel="icon">` becomes [a complete set of icons](favicon.md).
+A `<link rel="icon">` becomes [a complete set of icons](favicon.md). A `<link rel="preload" as="image">` [loads the new file](recipes.md#load-the-most-important-image-first).
 
 Backgrounds in a `<style>` element or a `style` attribute are not processed. Move them to a CSS file.
 

@@ -2,6 +2,11 @@
 
 This project follows [Semantic Versioning](https://semver.org).
 
+## Unreleased
+
+- `<link rel="preload" as="image">` in HTML files loads the new file. Before, browsers loaded your original in addition to the new one. It works for images in HTML, in components and in [CSS backgrounds](docs/recipes.md#load-the-most-important-image-first)
+- `vite-ignore` or `data-srcset-ignore` on such a link does not turn off [favicons](docs/favicon.md) any more
+
 ## 0.3.0
 
 - **Changed:** The plugin now needs Node.js 26 or later. Version 0.2.1 works with Node.js 22.12 or later
