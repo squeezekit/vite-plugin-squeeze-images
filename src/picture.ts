@@ -81,9 +81,6 @@ export function dropUseless(sets: FormatSet[]): FormatSet[] {
   )
 }
 
-/** The only animated images that get smaller without losing much. */
-export const isMovingGif = (image: SourceImage): boolean => image.animated && image.format === 'gif'
-
 const sameRatio = (a: SourceImage, b: SourceImage): boolean =>
   Math.abs(a.width / a.height - b.width / b.height) / (a.width / a.height) < 0.02
 
@@ -100,7 +97,9 @@ export async function planImage(encoder: Encoder, request: PlanRequest): Promise
   const { entries, mode, widths, quality } = request
   const images = await Promise.all(entries.map((entry) => encoder.inspect(entry.file)))
   const animated = images.some((image) => image.animated)
-  if (animated && !images.every(isMovingGif)) throw new Skip('animated image')
+  const stays = images.find((image) => image.stays)?.stays
+  if (stays) throw new Skip(stays)
+  if (animated && !images.every((image) => image.animated)) throw new Skip('animated image')
   if (Math.max(...images.map((image) => image.bytes)) < request.minSize)
     throw new Skip('smaller than minSize')
 
@@ -171,15 +170,37 @@ export async function planImage(encoder: Encoder, request: PlanRequest): Promise
   const select = dropLarger && !lazy ? dropUseless : (sets: FormatSet[]) => sets
 
   if (animated) {
+    const isWebp = main.format === 'webp'
     // No other format works in animations everywhere.
-    if (!request.formats.includes('webp')) throw new Skip('only WebP can replace an animated GIF')
-    const [webp] = await start(['webp'])
-    if (dropLarger && !lazy && largestBytes(webp!) >= main.bytes) {
+    if (!request.formats.some((format) => format === 'webp' || (isWebp && format === 'original'))) {
+      throw new Skip('only WebP can replace an animated image')
+    }
+    const canReplace = mode === 'create' || request.replace === true
+    if (isWebp && !canReplace && items.every((item) => item.own)) {
+      return { sources: [], fallback: undefined, main, images }
+    }
+    const create = (item: Item): Promise<Candidate> | Candidate =>
+      isWebp && item.own && !canReplace ? own(item) : variant(item, 'webp')
+    const keepAll = !dropLarger || lazy
+    let last = await create(largest)
+    if (isWebp && !keepAll && last.bytes >= main.bytes) {
+      // The author's file is better than a smaller picture with more bytes.
+      last = await create({ ...largest, width: main.width, ...(largest.w && { w: main.width }) })
+    }
+    if (!isWebp && !keepAll && last.bytes >= main.bytes) {
       throw new Skip('no format is smaller than the original')
     }
-    const set = await complete(webp!)
-    const enough = universal.has('webp') || request.formats.at(-1) === 'webp'
-    return enough && (mode === 'create' || request.replace)
+    const smaller = await Promise.all(others.map((item) => create(item)))
+    // A smaller size can have more bytes, for example when the largest one has only a few colors.
+    const kept = smaller.filter(({ bytes }, index) => keepAll || others[index]!.own || bytes < last.bytes)
+    if (isWebp && !keepAll && kept.length === 0 && last.bytes >= main.bytes) {
+      throw new Skip('no format is smaller than the original')
+    }
+    // The width is only useful next to others.
+    if (plain && kept.length === 0) delete last.w
+    const set: FormatSet = { format: 'webp', candidates: [...kept, last] }
+    const enough = isWebp || universal.has('webp') || request.formats.at(-1) === 'webp'
+    return enough && (isWebp || canReplace)
       ? { sources: [], fallback: set, main, images }
       : { sources: [set], fallback: undefined, main, images }
   }

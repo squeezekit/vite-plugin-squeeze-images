@@ -21,7 +21,7 @@ Run `npm run check` and `npm test` before you say that something is done.
 
 | File                | Task                                                                            |
 | ------------------- | ------------------------------------------------------------------------------- |
-| `src/index.ts`      | Entry. Returns three Vite plugins: markup, CSS marking, CSS output              |
+| `src/index.ts`      | Entry. Returns four Vite plugins: markup, CSS marking, output, `public/`        |
 | `src/options.ts`    | Option types with their editor documentation, defaults, validation, environment |
 | `src/context.ts`    | What the transforms share in one build                                          |
 | `src/resolve.ts`    | Which image files the core looks for                                            |
@@ -34,6 +34,10 @@ Run `npm run check` and `npm test` before you say that something is done.
 | `src/similarity.ts` | Measures how similar two images look                                            |
 | `src/rewrite.ts`    | Edits an `<img>` or `<picture>`, the same for all file types                    |
 | `src/favicon.ts`    | Completes the icon links of an HTML file and web app manifests                  |
+| `src/apng.ts`       | Reads the pictures of animated PNG files                                        |
+| `src/gif.ts`        | Finds GIF files that sharp shows in another way than browsers                   |
+| `src/public.ts`     | Makes images in `public/` smaller under their own name                          |
+| `src/clean.ts`      | Makes a file smaller without a change to any pixel                              |
 | `src/preload.ts`    | Lets `<link rel="preload" as="image">` load what the image loads                |
 | `src/icons.ts`      | Draws icons with sharp and packs ICO files                                      |
 | `src/transforms/`   | One file per file type. Finds images and describes the syntax as a `Dialect`    |
@@ -78,6 +82,13 @@ Run `npm run check` and `npm test` before you say that something is done.
 - URLs in CSS can have any form because of `base` and `renderBuiltUrl`. Compare them with the names in the bundle, and never cut off a fixed prefix.
 - Only `app` may remove originals from the output. On websites, a server or a manifest can still use them.
 - Without Vite, `configResolved` never runs and `this.environment` does not exist. Check `standalone` before you use it.
+- Images in `public/` are written with `order: 'post'`, so that other plugins with files of the same name come first. `squeezeGame()` puts textures there.
+- sharp only reads the first picture of an animated PNG, so `src/apng.ts` puts all of them together. `join` needs `animated: true` twice, or `resize()` drops all pictures but the first without an error.
+- Mistakes in a lossy animation add up from one picture to the next. Compare the pictures of the finished file, and never encode single ones to find the quality.
+- Raise `ANIMATION_VERSION` when animated PNG and WebP files give other files.
+- SVGO removes every `id` that a file does not use itself, and the drawing looks the same. `src/public.ts` leaves such files alone, because they can be sprites.
+- A broken file in `public/` only gives a warning with `public: 'clean'`. Nobody asked for it, and it must not stop a build.
+- Raise `CLEAN_VERSION` when `src/clean.ts` gives other files.
 - `rolldown` and `rollup` are only installed for `test/standalone.test.ts`.
 - Run the tests in one process. They share `test/.tmp`.
 - Images of a component are encoded at the same time and are ready in any order. Elements must not share anything that counts or collects in that order, so `Imports.forElements()` creates one list for each. `test/order.test.ts` checks this.

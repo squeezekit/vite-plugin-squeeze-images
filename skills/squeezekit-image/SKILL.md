@@ -32,6 +32,7 @@ Start without options. The defaults suit most sites.
 
 - Use a constant path or an imported file: `src="./hero.jpg"`, `src="/hero.jpg"` for `public/`, or `src={hero}` after `import hero from './hero.jpg'`.
 - Images that are only known at runtime (`src={user.avatar}`) and remote images are skipped. Do not try to work around this; suggest an image CDN.
+- When scripts load files from `public/` by their name (`:src="project.logo"`), these files only lose metadata. Set `public: 'encode'` to compress large JPEG files there, and `exclude` files that people download.
 - In JSX, put spreads before `src`: `<img {...props} src={hero} />`.
 - Add a `sizes` attribute when an image does not fill the screen. This often saves more than any option: `sizes="(min-width: 800px) 50vw, 100vw"`.
 - Put the original PNG or JPEG into the project. WebP and AVIF files work too, but converting them again loses quality, and the build warns about it. Never convert images by hand first.
@@ -87,7 +88,7 @@ Read [references/options.md](references/options.md) for every option, its type a
 - Passing flags such as `vite build --formats webp`. Vite rejects flags it does not know. Use the config or an environment variable.
 - Expecting optimized CSS backgrounds or favicons in `vite dev`. Those are only created in a build.
 - Adding `'jxl'`. sharp 0.35 from npm cannot write JPEG XL, and the build stops. Never use it as the last format.
-- Thinking that `'original'` copies the file. It keeps the format, and compresses the image again in all widths. Use `data-srcset-ignore` to publish a file exactly as it is.
+- Thinking that `'original'` copies the file. It keeps the format, and compresses the image again in all widths. Use `data-srcset-ignore` to publish a file exactly as it is, and `exclude` when it is in `public/`.
 - Missing images (404) on prerendered or server-rendered pages. A Vite server build writes no assets by default, and the report says so. Set `build.ssrEmitAssets: true` there and copy its `assets` folder into the client output. Use a full path such as `/sub/` as `base`, because `./` does not work in a server build.
 - Reporting a missing format as a bug. A format is left out when it is not smaller than the ones after it.
 - Adding queries such as `?w=400`. They belong to vite-imagetools, and the image is skipped.

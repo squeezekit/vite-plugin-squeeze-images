@@ -19,7 +19,7 @@ import { parseSync } from 'vite'
 import type { Context } from '../context.ts'
 import { MIME, digest, type OutputFormat, type SourceImage } from '../encoder.ts'
 import type { ImageFormat } from '../options.ts'
-import { Skip, dropUseless, isMovingGif, resolveFormats, type FormatSet } from '../picture.ts'
+import { Skip, dropUseless, resolveFormats, type FormatSet } from '../picture.ts'
 import { isSvg } from '../svg.ts'
 import { singleFormat } from '../targets.ts'
 
@@ -53,7 +53,7 @@ export async function shrinkInlined(context: Context, css: string, id: string): 
         const name = `inline.${type === 'jpeg' ? 'jpg' : type}`
         const { file } = await encoder.store(key, name, async () => content)
         const image = await encoder.inspect(file)
-        if (image.animated && !isMovingGif(image)) throw new Skip('animated image')
+        if (image.stays) throw new Skip(image.stays)
         const best = await smallestSingle(context, image)
         if (!best) throw new Skip('no format is smaller than the original')
         report.optimized({ file: `${id}#${key.slice(0, 8)}`, bytes: image.bytes }, [best])
@@ -146,7 +146,7 @@ export async function transformCss(context: Context, css: string, output: CssOut
       return { plain, modern: plain }
     }
     const image = await encoder.inspect(file)
-    if (image.animated && !isMovingGif(image)) throw new Skip('animated image')
+    if (image.stays) throw new Skip(image.stays)
     if (image.bytes < options.minSize) throw new Skip('smaller than minSize')
     const embed = async (set: FormatSet): Promise<{ plain: string; modern: string }> => {
       const plain = `url("${await dataUrl(set)}")`

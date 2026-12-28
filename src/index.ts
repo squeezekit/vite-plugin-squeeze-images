@@ -11,6 +11,7 @@ import { MIME, checkJxl, type Prepared, type SourceFormat } from './encoder.ts'
 import { writeIcons } from './favicon.ts'
 import { resolveOptions, type ImageOptions } from './options.ts'
 import { finishPreloads } from './preload.ts'
+import { writePublic } from './public.ts'
 import { defaultConfig, loadGenerated, resolveGenerated } from './standalone.ts'
 import { SvgOptimizer } from './svg.ts'
 import { markCss, shrinkInlined, transformCss, transformScript, type CssOutput } from './transforms/css.ts'
@@ -287,7 +288,33 @@ export function squeezeImages(options: ImageOptions = {}): Plugin[] {
     },
   }
 
-  return [markup, css, output]
+  /** Files that other plugins wrote in this build. A build can have several outputs in one folder. */
+  const written = new Set<string>()
+  const inPublic: Plugin = {
+    name: `${NAME}:public`,
+    apply: 'build',
+    // Rolldown calls `buildStart` again for each output, so that is too often.
+    watchChange() {
+      written.clear()
+    },
+    generateBundle: {
+      // Other plugins can write files with the same name, such as textures of a game. Those win.
+      order: 'post',
+      async handler(_, bundle) {
+        if (standalone) return
+        const { consumer, build } = this.environment.config
+        if (consumer === 'server' || !build.copyPublicDir) return
+        for (const fileName of Object.keys(bundle)) written.add(fileName)
+        await writePublic(context, {
+          has: (fileName) => written.has(fileName),
+          // A file with the same name replaces the copy of the original.
+          write: (fileName, source) => void this.emitFile({ type: 'asset', fileName, source }),
+        })
+      },
+    },
+  }
+
+  return [markup, css, output, inPublic]
 }
 
 export default squeezeImages

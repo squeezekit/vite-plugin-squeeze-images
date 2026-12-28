@@ -30,17 +30,19 @@ The HTML points to files that do not exist (404), and the report of the server b
 
 ## An image is not processed
 
-| Reason in the report                         | What to do                                                                                    |
-| -------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `src is only known at runtime`               | Import the image and use the imported name directly, without a function or a condition.       |
-| `a spread after src may override it`         | Put the spread before `src`: `<img {...props} src={hero} />`.                                 |
-| `file not found`                             | Check the path. It is relative to the file you write it in, or starts with `/` for `public/`. |
-| `not a relative, public or aliased path`     | Write `./hero.jpg` instead of `hero.jpg`.                                                     |
-| `SVG files need the "svg" option`            | Install SVGO and turn on [`svg`](options.md#svg).                                             |
-| `animated image`                             | Nothing. Of all animated images, only GIF files are converted.                                |
-| `smaller than minSize`                       | Lower [`minSize`](options.md#minsize) if you really want this.                                |
-| `has a query that another plugin may handle` | Remove the query, for example `?w=400`, if no other plugin needs it.                          |
-| `existing srcset, and "existing" is "skip"`  | Change the [`existing`](options.md#existing) option.                                          |
+| Reason in the report                              | What to do                                                                                    |
+| ------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `src is only known at runtime`                    | Import the image and use the imported name directly, without a function or a condition.       |
+| `a spread after src may override it`              | Put the spread before `src`: `<img {...props} src={hero} />`.                                 |
+| `file not found`                                  | Check the path. It is relative to the file you write it in, or starts with `/` for `public/`. |
+| `a relative URL of a file in public/, …`          | Nothing. The file itself [gets smaller](options.md#public).                                   |
+| `not a relative, public or aliased path`          | Write `./hero.jpg` instead of `hero.jpg`.                                                     |
+| `SVG files need the "svg" option`                 | Install SVGO and turn on [`svg`](options.md#svg).                                             |
+| `animated image`                                  | Nothing. Animated AVIF files stay as they are, and so do animations next to still images.     |
+| `a GIF that does not say where it is transparent` | Nothing. A new file would show a color in these places.                                       |
+| `smaller than minSize`                            | Lower [`minSize`](options.md#minsize) if you really want this.                                |
+| `has a query that another plugin may handle`      | Remove the query, for example `?w=400`, if no other plugin needs it.                          |
+| `existing srcset, and "existing" is "skip"`       | Change the [`existing`](options.md#existing) option.                                          |
 
 For favicons:
 

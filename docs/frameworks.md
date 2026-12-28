@@ -117,7 +117,7 @@ npx cap sync
 
 If the project is only an app, write `squeezeImages({ app: true })` into the Vite config instead. In our small test project, the images went from 441 kB to 30 kB, without the original in `public/`.
 
-- **Import images or use relative paths.** Everything in `public/` is copied into the app, also when a smaller version exists. The build lists those files.
+- **Import images or use relative paths.** Everything in `public/` is copied into the app, also when a smaller version exists. The build lists those files. [`public: 'encode'`](options.md#public) makes them smaller when you cannot move them.
 - **Choose the phones you support.** Vite's default output needs iOS 16.4 and Chrome 111. Capacitor 9 also runs on iOS 16.0, and on Android with a WebView from version 60. Set [`build.target`](https://vite.dev/config/build-options.html#build-target) to what you support, such as `['chrome111', 'ios16.4']`, and [`android.minWebViewVersion`](https://capacitorjs.com/docs/config) to the same version of Chrome. With `ios16` in the target, images become WebP instead of AVIF.
 - **Tablets** have more pixels than phones. Use `widths: [2400]` if large images look soft there.
 - **App icons and splash screens** are not a part of the web build. [`@capacitor/assets`](https://github.com/ionic-team/capacitor-assets) creates them.

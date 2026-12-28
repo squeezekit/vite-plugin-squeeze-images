@@ -215,6 +215,16 @@ export interface ImageOptions {
    */
   favicon?: boolean | FaviconOptions
   /**
+   * PNG, JPEG and WebP files in `public/`, which scripts load by their name. They always keep
+   * their name, format and size in pixels.
+   * - `'clean'` removes metadata, such as the place of a photo, and packs PNG files better. Every
+   *   pixel stays exactly the same.
+   * - `'encode'` also compresses JPEG files and lossless WebP files again.
+   * - `false` leaves them as they are.
+   * @default 'clean'
+   */
+  public?: 'clean' | 'encode' | false
+  /**
    * Attributes for the `<picture>` elements the plugin creates.
    * @default {}
    * @example { style: 'display: contents' } // keep flex and grid layouts intact
@@ -300,6 +310,7 @@ export const defaultOptions = {
   css: true,
   svg: false,
   favicon: { sizes: [16, 32, 48, 192], background: '#ffffff', padding: 0.1 },
+  public: 'clean',
   pictureAttributes: {},
   cacheDir: undefined,
   refreshCache: false,
@@ -477,7 +488,7 @@ export function resolveOptions(
   const defaults = { ...defaultOptions, ...(app === true ? APP_DEFAULTS : {}) }
   const merged = { ...defaults, ...given, app } as ResolvedOptions
 
-  const oneOf = (key: 'existing' | 'onError' | 'report', allowed: readonly unknown[]) => {
+  const oneOf = (key: 'existing' | 'public' | 'onError' | 'report', allowed: readonly unknown[]) => {
     if (!allowed.includes(merged[key])) {
       throw new OptionError(
         `"${key}" must be one of ${allowed.map(show).join(', ')}, got ${show(merged[key])}.`,
@@ -485,6 +496,7 @@ export function resolveOptions(
     }
   }
   oneOf('existing', ['extend', 'formats-only', 'skip'])
+  oneOf('public', ['clean', 'encode', false])
   oneOf('onError', ['fail', 'warn'])
   oneOf('report', ['summary', 'verbose', false])
 

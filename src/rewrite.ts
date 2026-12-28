@@ -5,7 +5,6 @@ import { OptionError, parseFormats, parseWidths, splitList, type ImageFormat } f
 import {
   Skip,
   autoSizes,
-  isMovingGif,
   resolveFormats,
   type Candidate,
   type FormatSet,
@@ -390,7 +389,8 @@ async function rewriteImg(job: Job, img: Tag, overrides: Overrides): Promise<Res
 
   if (context.preview) {
     const images = await Promise.all(entries.map((entry) => context.encoder.inspect(entry.file)))
-    if (images.some((image) => image.animated && !isMovingGif(image))) throw new Skip('animated image')
+    const stays = images.find((image) => image.stays)?.stays
+    if (stays) throw new Skip(stays)
     if (Math.max(...images.map((image) => image.bytes)) < options.minSize)
       throw new Skip('smaller than minSize')
     if (!hadWidths) extra = dimensions(job, img, images[smallest]!)

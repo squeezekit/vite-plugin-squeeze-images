@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs'
+import path from 'node:path'
 import {
   resolveFile,
   type FileTypes,
@@ -15,6 +17,16 @@ export type ResolveRequest = Omit<Request, 'types' | 'isPlanned'> & {
   only?: FileTypes
 }
 
+/** Whether a relative URL leads to a file in `public/` when the page runs. */
+function isInPublic({ url, config: { publicDir } }: Request): boolean {
+  const [name = ''] = url.replace(/^(?:\.\.?\/)+/, '').split(/[?#]/)
+  return Boolean(publicDir) && existsSync(path.join(publicDir, name))
+}
+
 /** Finds the file on disk that a URL in markup refers to, or explains why there is none. */
-export const resolveImage = ({ only = IMAGES, ...request }: ResolveRequest): Promise<Resolution> =>
-  resolveFile({ ...request, types: only, isPlanned: isPrepared })
+export async function resolveImage({ only = IMAGES, ...rest }: ResolveRequest): Promise<Resolution> {
+  const request = { ...rest, types: only, isPlanned: isPrepared }
+  const resolution = await resolveFile(request)
+  if (!('missing' in resolution) || request.html || !isInPublic(request)) return resolution
+  return { skip: 'a relative URL of a file in public/, which only works at runtime' }
+}

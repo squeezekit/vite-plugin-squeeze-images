@@ -38,6 +38,7 @@ export interface Context {
   plan(request: Pick<PlanRequest, 'entries' | 'mode'> & Partial<PlanRequest>): Promise<Plan>
   /** Makes an SVG file smaller. Undefined when the option is off. */
   svg: ((file: string) => Promise<Variant>) | undefined
+  svgo: SvgOptimizer | undefined
   /** Notes that an image was used that lost quality before. */
   used(image: SourceImage): void
   /**
@@ -115,7 +116,7 @@ export function createContext(
     if (options.app && !dev && publicDir && path.normalize(image.file).startsWith(publicDir)) {
       report.copied(image)
     }
-    if (options.sourceWarning && image.compressed) report.compressed(image.file, dev)
+    if (options.sourceWarning && image.compressed && !image.animated) report.compressed(image.file, dev)
   }
 
   return {
@@ -153,6 +154,7 @@ export function createContext(
         }
         return variant
       }),
+    svgo,
     used,
     async inlines(source, shipped = source) {
       if (dev) return false

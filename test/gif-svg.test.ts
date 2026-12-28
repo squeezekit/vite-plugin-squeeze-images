@@ -68,10 +68,52 @@ describe('GIF', () => {
     await checkMarkup(html, output.dir)
   })
 
+  it('is left alone when sharp would paint a color where browsers show the page', async () => {
+    // Red, white and transparent, with one byte for the size of each picture.
+    const gif = (...pictures: { size: number; disposal?: number; hasHoles?: boolean }[]): Buffer => {
+      const parts = pictures.flatMap(({ size, disposal = 0, hasHoles = false }) => {
+        // Codes of three bits. It starts again after each two pixels, so they never get longer.
+        const codes = Array.from({ length: size * size }, (_, i) => (i % 2 ? [0] : [4, 0])).flat()
+        const bits = [...codes, 5]
+          .map((code) => code.toString(2).padStart(3, '0'))
+          .toReversed()
+          .join('')
+        const padded = bits.padStart(Math.ceil(bits.length / 8) * 8, '0')
+        const bytes = (padded.match(/.{8}/g) ?? []).map((byte) => Number.parseInt(byte, 2)).toReversed()
+        const control = [0x21, 0xf9, 4, (disposal << 2) | (hasHoles ? 1 : 0), 10, 0, 2, 0]
+        return [...control, 0x2c, 0, 0, 0, 0, size, 0, size, 0, 0, 2, bytes.length, ...bytes, 0]
+      })
+      const colors = [255, 0, 0, 255, 255, 255, 0, 0, 0, 0, 0, 0]
+      return Buffer.from([...Buffer.from('GIF89a'), 8, 0, 8, 0, 0x91, 0, 0, ...colors, ...parts, 0x3b])
+    }
+    const reason = 'a GIF that does not say where it is transparent'
+    const messages = async (file: Buffer): Promise<string> => {
+      const { site } = await build(file, { minSize: 0, dropLarger: false })
+      return site.messages.join('\n')
+    }
+    for (const file of [
+      gif({ size: 4 }),
+      gif({ size: 4 }, { size: 8 }),
+      gif({ size: 8, disposal: 2 }, { size: 4 }),
+      gif({ size: 8, disposal: 3 }, { size: 4 }),
+      gif({ size: 8, disposal: 2 }, { size: 8, hasHoles: true }),
+    ]) {
+      expect(await messages(file)).toContain(reason)
+    }
+    for (const file of [
+      gif({ size: 8 }, { size: 4 }),
+      gif({ size: 4, hasHoles: true }, { size: 8 }),
+      gif({ size: 8, disposal: 2 }, { size: 8 }),
+      gif({ size: 8, disposal: 2, hasHoles: true }, { size: 4 }),
+    ]) {
+      expect(await messages(file)).not.toContain(reason)
+    }
+  })
+
   it('is left alone when WebP is not wanted or not smaller', async () => {
     const only = await build(moving, { formats: ['avif', 'original'] })
     expect(only.html).toMatch(/<img src="[^"]+\.gif"/)
-    expect(only.site.messages.join('\n')).toContain('only WebP can replace an animated GIF')
+    expect(only.site.messages.join('\n')).toContain('only WebP can replace an animated image')
     // Black and white noise is what GIF is good at.
     let seed = 1
     const noise = () => {

@@ -264,18 +264,6 @@ describe('per-image attributes', () => {
 describe('images that are left alone', () => {
   it('are listed with a reason in the verbose report', async () => {
     const gif = Buffer.from('R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==', 'base64')
-    const frames = await photo(60, 60).webp().toBuffer()
-    const animated = await sharp([frames, await sharp(frames).negate().toBuffer()], {
-      join: { animated: true },
-    })
-      .webp()
-      .toBuffer()
-    // sharp cannot write an animated PNG. The `acTL` chunk after the header is what makes it one.
-    const png = await photo(60, 60).png().toBuffer()
-    const chunk = Buffer.alloc(20)
-    chunk.writeUInt32BE(8)
-    chunk.write('acTL', 4, 'latin1')
-    const apng = Buffer.concat([png.subarray(0, 33), chunk, png.subarray(33)])
     const { html, site } = await render(
       [
         '<img src="https://example.com/a.jpg">',
@@ -283,8 +271,6 @@ describe('images that are left alone', () => {
         '<img src="./src/a.gif">',
         '<img src="./src/a.bmp">',
         '<img src="./src/tiny.jpg">',
-        '<img src="./src/anim.webp">',
-        '<img src="./src/anim.png">',
         '<img vite-ignore src="/ignored.jpg">',
         '<img src="./src/no-photos/x.jpg">',
       ].join('\n'),
@@ -294,8 +280,6 @@ describe('images that are left alone', () => {
         'src/a.gif': gif,
         'src/a.bmp': Buffer.from('BM'),
         'src/tiny.jpg': await jpeg(8, 8),
-        'src/anim.webp': animated,
-        'src/anim.png': apng,
         'src/no-photos/x.jpg': large,
       },
     )
@@ -307,8 +291,6 @@ describe('images that are left alone', () => {
       './src/a.gif: smaller than minSize',
       './src/a.bmp: not a PNG, JPEG, WebP, AVIF, GIF or SVG file',
       './src/tiny.jpg: smaller than minSize',
-      './src/anim.webp: animated image',
-      './src/anim.png: animated image',
       '/ignored.jpg: vite-ignore',
       './src/no-photos/x.jpg: excluded by include/exclude',
     ]) {

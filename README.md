@@ -13,7 +13,7 @@ _Part of [SqueezeKit](https://github.com/squeezekit), a family of Vite plugins t
 - **Only the formats you need.** Follows the browsers in your Vite config: AVIF with a WebP fallback by default, and no JPEG.
 - **HTML, React, Vue, Svelte and CSS** backgrounds, including Sass and `@import`.
 - **No mushy photos.** Each file is compared with your image, and gets a better quality when details would be lost.
-- **GIF and SVG too.** Animated GIFs become much smaller WebP files, and [SVGO](docs/options.md#svg) can shrink your SVGs.
+- **Animations and SVG too.** Animated GIF, PNG and WebP files get much smaller and keep moving, and [SVGO](docs/options.md#svg) can shrink your SVGs.
 - **All favicons from one file.** Link to your SVG or PNG, and get the icons for browsers, iOS and Android.
 - **Mobile apps.** With [`app: true`](docs/options.md#app), each image is one small file in your Capacitor app.
 - **Works hard once.** Builds look for the smallest files, dev is quick, and a cache makes sure that no image is encoded twice.
@@ -104,6 +104,7 @@ Every option has a default. The ones you are most likely to change:
 | [`dimensions`](docs/options.md#dimensions)               | `true`                               | Adds missing `width` and `height`.                                                          |
 | [`pictureAttributes`](docs/options.md#pictureattributes) | `{}`                                 | Attributes for the new `<picture>` elements.                                                |
 | [`svg`](docs/options.md#svg)                             | `false`                              | Makes SVG files smaller. Needs `npm install -D svgo`.                                       |
+| [`public`](docs/options.md#public)                       | `'clean'`                            | Makes files in `public/` smaller under their own name.                                      |
 | [`favicon`](docs/options.md#favicon)                     | on, white background                 | [Icons](docs/favicon.md) for browsers, iOS and Android.                                     |
 | [`app`](docs/options.md#app)                             | `false`                              | One small file per image, for [mobile apps](docs/frameworks.md#mobile-apps-with-capacitor). |
 | [`report`](docs/options.md#report)                       | `'summary'`                          | `'verbose'` lists every image, and why others were skipped.                                 |
@@ -155,8 +156,7 @@ There is also an [llms.txt](llms.txt) with a short summary and links to all docu
 
 ## What it does not do
 
-- **Images only known at runtime**, such as `<img src={user.avatar}>`, and remote images. Use an image CDN for those.
-- **Animated WebP and PNG.** They are left as they are for now. Animated GIFs are converted.
+- **Images only known at runtime**, such as `<img src={user.avatar}>`, and remote images. Use an image CDN for those. Files in your `public/` folder still [get smaller](docs/options.md#public), but without a `<picture>`.
 - **Angular.** Its build does not use Vite. [Why](docs/frameworks.md#angular).
 - **Astro, Markdown and MDX files**, for now. Images in components they use are processed.
 
@@ -166,11 +166,9 @@ Some of this is on the [roadmap](#roadmap).
 
 Ideas for the next versions. They have no dates yet, and the order can change. If you need one of them, or something else, please [open an issue](https://github.com/squeezekit/vite-plugin-squeeze-images/issues).
 
-- **Images in `public/` that only your scripts know**, such as `:src="project.logo"`. They should get smaller and keep their name and format. The report should also not say "Image not found" when such a file exists.
 - **Markdown, MDX and Astro files.** Images in them should get the same markup as in HTML.
 - **HTML templates of frameworks**, such as `app.html` of SvelteKit, and icons in components.
 - **Icons for dark mode**, which are links with a `media` attribute.
-- **Animated WebP and PNG files.** They should get smaller like animated GIFs.
 - **JPEG XL**, as soon as [sharp](https://sharp.pixelplumbing.com) can write it. The [`formats`](docs/options.md#formats) option is ready for it.
 - **Automatic tests with frameworks**, such as SvelteKit, React Router and Nuxt.
 

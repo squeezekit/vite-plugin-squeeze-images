@@ -3,6 +3,9 @@ import { readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { Cache, digest, safeStem, type Variant } from '@squeezekit/core'
 import sharp, { type Sharp } from 'sharp'
+import { isAnimatedPng, readAnimatedPng } from './apng.ts'
+import { clean } from './clean.ts'
+import { hasGaps } from './gif.ts'
 import { OptionError, type EncodeOptions } from './options.ts'
 import { SEARCH_VERSION, findSmallest, keepDetails, type Trial } from './search.ts'
 import type { Pixels } from './similarity.ts'
@@ -34,6 +37,9 @@ const EXTENSION: Record<OutputFormat, string> = {
  */
 const THREADS = 4
 
+/** Raise this when animated PNG and WebP files give others than before. */
+const ANIMATION_VERSION = 'animation-1'
+
 /** Larger images are compared at a smaller size. */
 const COMPARED_PIXELS = 8_000_000
 
@@ -59,6 +65,8 @@ export interface SourceImage {
   width: number
   height: number
   animated: boolean
+  /** Why no other file can replace it. */
+  stays?: string
   /** Carries EXIF, ICC, XMP or IPTC data, so its bytes should not be reused as they are. */
   hasMetadata: boolean
   /** A WebP or AVIF file that lost quality when it was created. */
@@ -101,18 +109,6 @@ export interface EncoderConfig {
   onVariant?: (variant: Variant) => void
 }
 
-/** sharp only decodes the first frame of an animated PNG, so we have to notice them ourselves. */
-function isAnimatedPng(bytes: Buffer): boolean {
-  let offset = 8
-  while (offset + 8 <= bytes.length) {
-    const type = bytes.toString('latin1', offset + 4, offset + 8)
-    if (type === 'acTL') return true
-    if (type === 'IDAT') return false
-    offset += 12 + bytes.readUInt32BE(offset)
-  }
-  return false
-}
-
 /** WebP can be lossless. That is written in the name of the part with the pixels. */
 function isLossyWebp(bytes: Buffer): boolean {
   let offset = 12
@@ -121,9 +117,43 @@ function isLossyWebp(bytes: Buffer): boolean {
     if (type === 'VP8 ') return true
     if (type === 'VP8L') return false
     const size = bytes.readUInt32LE(offset + 4)
-    offset += 8 + size + (size % 2)
+    // Each picture of an animation has its own parts, after 16 bytes about its place and time.
+    offset += type === 'ANMF' ? 24 : 8 + size + (size % 2)
   }
   return false
+}
+
+/** Some pictures of an animation, to find out which quality all of them need. */
+const samplesOf = (count: number): number[] => [
+  ...new Set([0, Math.floor(count / 2), count - 1].filter((index) => index >= 0)),
+]
+
+/** Encoders put pictures together that look the same, so a picture can have another number then. */
+function samePage(page: number, delay: number[], count: number, written: number[]): number {
+  if (count === delay.length) return page
+  let rest = delay.slice(0, page).reduce((sum, time) => sum + time, 0)
+  const found = written.findIndex((time) => (rest -= time) < 0)
+  return found === -1 ? count - 1 : found
+}
+
+/** Reads the pixels of images with the same size, one below the other. */
+async function readPixels(images: Sharp[], hasAlpha: boolean, columns?: number): Promise<Pixels> {
+  const parts = await Promise.all(
+    images.map(async (image) => {
+      // One after the other, because sharp only resizes once.
+      const file = await image.png({ compressionLevel: 1 }).toBuffer()
+      const flat = sharp(file).toColourspace('srgb')
+      if (columns) flat.resize(columns)
+      return (hasAlpha ? flat.ensureAlpha() : flat.removeAlpha()).raw().toBuffer({ resolveWithObject: true })
+    }),
+  )
+  const { width, height, channels } = parts[0]!.info
+  return {
+    data: Buffer.concat(parts.map(({ data }) => data)),
+    width,
+    height: height * parts.length,
+    channels,
+  }
 }
 
 /** Files that were prepared but may not exist yet, for all instances of the plugin. */
@@ -161,6 +191,15 @@ export class Encoder {
     const format = (meta.format as string) === 'heif' ? 'avif' : (meta.format as string)
     if (!(format in MIME)) throw new Error(`unsupported image format "${format}"`)
     const turned = (meta.orientation ?? 1) >= 5
+    const animated = (meta.pages ?? 1) > 1 || (format === 'png' && isAnimatedPng(bytes))
+    // sharp cannot turn all pictures of an animation.
+    const canMove = /^(?:gif|png|webp)$/.test(format) && (meta.orientation ?? 1) === 1
+    const stays =
+      animated && !canMove
+        ? 'animated image'
+        : format === 'gif' && hasGaps(bytes)
+          ? 'a GIF that does not say where it is transparent'
+          : undefined
     return {
       file,
       hash: digest(bytes),
@@ -168,7 +207,8 @@ export class Encoder {
       format: format as SourceFormat,
       width: turned ? meta.height : meta.width,
       height: turned ? meta.width : meta.height,
-      animated: (meta.pages ?? 1) > 1 || (format === 'png' && isAnimatedPng(bytes)),
+      animated,
+      ...(stays && { stays }),
       hasMetadata: Boolean(meta.exif || meta.icc || meta.xmp || meta.iptc),
       compressed: format === 'avif' || (format === 'webp' && isLossyWebp(bytes)),
     }
@@ -180,7 +220,7 @@ export class Encoder {
     const done = await this.store(key, name, async () => {
       const input = await readFile(source.file)
       const output = source.animated
-        ? await this.#animation(input, format, width, settings)
+        ? await this.#animation(source, input, format, width, settings, quality !== undefined)
         : this.#config.measure && (format !== 'png' || this.#config.measure.search)
           ? await this.#measured(source, input, format, width, settings, quality !== undefined)
           : await this.#smaller(
@@ -246,20 +286,73 @@ export class Encoder {
       JSON.stringify([settings, this.#config.alternative?.[format]]),
       sharp.versions.sharp ?? '',
       measure ? JSON.stringify([SEARCH_VERSION, measure.search, measure.chosen[format], quality]) : '',
+      ...(source.animated && source.format !== 'gif' ? [ANIMATION_VERSION] : []),
     )
     return { key, name: `${safeStem(source.file, 'image')}-${width}w.${EXTENSION[format]}`, settings }
   }
 
   /** Photos get smaller with lossy frames, and recordings of a screen with lossless ones. */
-  async #animation(input: Buffer, format: OutputFormat, width: number, settings: object): Promise<Buffer> {
-    const attempts = 'lossless' in settings ? [{}] : [{}, { lossless: true }]
-    const files = await Promise.all(
-      attempts.map((attempt) => {
-        const image = sharp(input, { animated: true, limitInputPixels: false })
-        const resized = image.resize({ width, withoutEnlargement: true })
-        return this.#write(resized, format, { minSize: true, ...settings, ...attempt })
-      }),
-    )
+  async #animation(
+    source: SourceImage,
+    input: Buffer,
+    format: OutputFormat,
+    width: number,
+    settings: object,
+    exact: boolean,
+  ): Promise<Buffer> {
+    const lossy = source.format === 'webp' && source.compressed
+    // The pictures would only lose quality again.
+    if (lossy && !exact && format === 'webp' && width === source.width) return clean(input, 'webp')
+    const resize = (image: Sharp): Sharp => image.resize({ width, withoutEnlargement: true })
+    const all = { animated: true, limitInputPixels: false }
+    const still = source.format === 'png' ? await readAnimatedPng(input) : undefined
+    const open = (): Sharp => {
+      if (!still) return sharp(input, all)
+      const { frames } = still
+      return frames.length > 1 ? sharp(frames, { ...all, join: { animated: true } }) : sharp(frames[0])
+    }
+    const base = { minSize: true, ...settings, ...(still && { delay: still.delay, loop: still.loop }) }
+    const encode = (changes: object): Promise<Buffer> =>
+      this.#write(resize(open()), format, { ...base, ...changes })
+
+    const { measure } = this.#config
+    // GIF files only have 256 colors, but the others can have fine details.
+    if (measure && source.format !== 'gif') {
+      const { delay = [], pages = 1 } = still
+        ? { delay: still.delay, pages: still.frames.length }
+        : await sharp(input).metadata()
+      const samples = samplesOf(pages)
+      const originals = samples.map((page) =>
+        resize(still ? sharp(still.frames[page]) : sharp(input, { page })),
+      )
+      const { hasAlpha, height } = await sharp(input).metadata()
+      const pixels = width * ((height * width) / source.width) * samples.length
+      const columns =
+        pixels > COMPARED_PIXELS ? Math.ceil(width * Math.sqrt(COMPARED_PIXELS / pixels)) : undefined
+      const alpha = still !== undefined || hasAlpha
+      const kept = await keepDetails({
+        format,
+        settings: base,
+        fixed: new Set([...measure.chosen[format], ...(exact ? ['quality'] : [])]),
+        original: await readPixels(originals, alpha, columns),
+        lossy,
+        encode,
+        // Mistakes add up from one picture to the next, so only the finished animation shows them.
+        decode: async (file) => {
+          const written = await sharp(file).metadata()
+          const found = samples.map((page) => samePage(page, delay, written.pages ?? 1, written.delay ?? []))
+          return readPixels(
+            found.map((page) => sharp(file, { page })),
+            alpha,
+            columns,
+          )
+        },
+      })
+      return kept.file
+    }
+
+    const attempts = 'lossless' in settings || lossy ? [{}] : [{}, { lossless: true }]
+    const files = await Promise.all(attempts.map(encode))
     return files.reduce((best, file) => (file.length < best.length ? file : best))
   }
 
@@ -296,14 +389,8 @@ export class Encoder {
     // Single pixels do not matter in huge images, and comparing them would need a lot of memory.
     let shrink = 1
     while ((columns * rows) / shrink ** 2 > COMPARED_PIXELS) shrink *= 2
-    const pixels = async (file: Buffer): Promise<Pixels> => {
-      const flat = sharp(file).toColourspace('srgb')
-      if (shrink > 1) flat.resize(Math.ceil(columns / shrink))
-      const { data, info } = await (hasAlpha ? flat.ensureAlpha() : flat.removeAlpha())
-        .raw()
-        .toBuffer({ resolveWithObject: true })
-      return { data, width: info.width, height: info.height, channels: info.channels }
-    }
+    const pixels = (file: Buffer): Promise<Pixels> =>
+      readPixels([sharp(file)], hasAlpha, shrink > 1 ? Math.ceil(columns / shrink) : undefined)
     const trial: Trial = {
       format,
       settings: { ...settings },

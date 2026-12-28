@@ -47,6 +47,7 @@ export class Report extends Messages {
   readonly #icons = new Map<string, Map<string, number>>()
   readonly #compressed = new Set<string>()
   readonly #copied = new Map<string, number>()
+  readonly #public = new Map<string, { before: number; after: number }>()
   #searching = false
 
   constructor(root: string, logger: Logger, level: ResolvedOptions['report']) {
@@ -85,6 +86,11 @@ export class Report extends Messages {
     this.#copied.set(this.relative(file), bytes)
   }
 
+  /** Remembers an image in `public/` that got smaller under its own name. */
+  inPublic(file: string, before: number, after: number): void {
+    this.#public.set(file, { before, after })
+  }
+
   /** Explains once why encoding takes so long. */
   searching(): void {
     if (this.#searching || this.level === false) return
@@ -103,7 +109,8 @@ export class Report extends Messages {
     this.#compressed.clear()
     if (this.level !== false && this.#copied.size > 0) this.warn(alsoCopied(this.#copied))
     this.#copied.clear()
-    if (this.level === false || this.#images.size + this.reasons.size + this.#icons.size === 0) return
+    const changes = this.#images.size + this.reasons.size + this.#icons.size + this.#public.size
+    if (this.level === false || changes === 0) return
     const lines: string[] = []
     if (this.level === 'verbose') {
       for (const [file, { before, after, files }] of this.#images) {
@@ -138,9 +145,23 @@ export class Report extends Messages {
       return `${this.relative(source)} -> ${count}, ${formatBytes(total)}${this.level === 'verbose' ? list.join('') : ''}`
     })
     for (const line of icons) this.info(line)
+    if (this.#public.size > 0) this.info(this.#publicLines())
     if (lines.length > 0) this.info(lines.join('\n'))
     this.#images.clear()
     this.clear()
     this.#icons.clear()
+    this.#public.clear()
+  }
+
+  #publicLines(): string {
+    const files = [...this.#public].toSorted(([a], [b]) => (a < b ? -1 : 1))
+    const total = (key: 'before' | 'after'): number => files.reduce((sum, [, file]) => sum + file[key], 0)
+    const change = (before: number, after: number): string =>
+      `${formatBytes(before)} -> ${formatBytes(after)}`
+    const images = `${files.length} image${files.length === 1 ? '' : 's'} in public/`
+    const list = files.map(
+      ([file, { before, after }]) => `\n  ${this.relative(file)}  ${change(before, after)}`,
+    )
+    return `${images}  ${change(total('before'), total('after'))}${this.level === 'verbose' ? list.join('') : ''}`
   }
 }

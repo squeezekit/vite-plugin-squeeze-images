@@ -25,6 +25,17 @@ This happens in two steps. Images in the same HTML file are known right away. Vi
 
 The link has no `href` when there are several files. Browsers that do not know `imagesrcset`, such as Safari before 17.2, would load a file that the page does not use.
 
+## Images in `public/`
+
+Vite copies this folder as it is, and scripts load its files by their name. So the plugin writes a smaller file with the same name when Vite writes the output, and it replaces the copy. [`public: 'clean'`](options.md#public) only removes metadata and packs PNG files better. The plugin compares every pixel of a new PNG file with the original before it uses it.
+
+These files stay as they are:
+
+- PNG and WebP files that their metadata turns, because not all browsers do that.
+- JPEG files with a second picture for HDR screens, which some phones create.
+- AVIF and GIF files.
+- Files that another plugin already writes, such as textures of a game.
+
 ## Favicons
 
 The plugin finds the icon links of an HTML file and draws the missing sizes from the best one. New links point to files in the cache, like those of images. Two things have no link in the HTML that Vite could follow, so the plugin adds them when Vite writes the output: the copy at `/favicon.ico`, and the icons in a web app manifest.

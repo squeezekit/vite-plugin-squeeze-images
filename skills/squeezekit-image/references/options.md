@@ -125,6 +125,29 @@ squeezeImages({ favicon: { background: '#1d5fc4', padding: 0 } })
 
 [Read more about favicons](https://github.com/squeezekit/vite-plugin-squeeze-images/blob/main/docs/favicon.md).
 
+### `public`
+
+**Type:** `'clean' | 'encode' | false`\
+**Default:** `'clean'`
+
+PNG, JPEG and WebP files in `public/`. Scripts often load these by their name, for example with `:src="project.logo"` in Vue, so the plugin cannot give them a `<picture>`. It makes the files themselves smaller. They keep their name, their format and their size in pixels.
+
+- `'clean'` removes metadata, such as the place where a photo was taken, and packs PNG files better. Every pixel stays exactly the same, and so do color profiles.
+- `'encode'` also compresses JPEG files and lossless WebP files again, with the settings in [`encode`](#encode) and [`effort`](#effort). A new file is only used when it is at least 20% smaller. PNG files still lose nothing.
+- `false` leaves the files as they are.
+
+With [`svg`](#svg), SVG files get smaller too. An SVG with an `id` that it does not use itself stays as it is, because another file can show a part of it, as with `sprite.svg#menu`.
+
+[`include`, `exclude`](#include) and [`minSize`](#minsize) count here too. Use `exclude` for files that people download in their original form:
+
+```ts
+import squeezeImages from '@squeezekit/vite-plugin-squeeze-images'
+
+squeezeImages({ public: 'encode', exclude: '**/press/**' })
+```
+
+To save the most, import images in your code instead. Then they also get AVIF and smaller versions for phones.
+
 ## What to generate
 
 ### `app`
@@ -161,7 +184,11 @@ Formats to generate. `'auto'` creates what the browsers in Vite's [`build.target
 
 So by default there is no JPEG or PNG in the markup, also when your file is one. It does not matter which format you start with: PNG, JPEG, WebP and AVIF files are all converted.
 
-An animated GIF becomes an animated WebP, which is usually much smaller. No other format works for animations in all browsers. When `'original'` is in the list, your GIF stays next to it exactly as it is, because compressing it again as a GIF saves almost nothing. A GIF that does not move is treated like a PNG.
+Animated GIF and PNG files become an animated WebP, which is usually much smaller. No other format works for animations in all browsers. When `'original'` is in the list, your file stays next to it exactly as it is, because compressing it again in its own format saves almost nothing. A GIF that does not move is treated like a PNG.
+
+A real video is often much smaller than an animated WebP. Write `<video src="./demo.gif" autoplay loop muted playsinline>`, and [`squeezeVideo()`](https://github.com/squeezekit/vite-plugin-squeeze-video#gif-files) creates one. This does not work for transparent GIFs.
+
+Animated WebP files get smaller sizes. At its full size, a file that already lost quality is not compressed again. In CSS there is only one size, so animated WebP files stay as they are there. Animated AVIF files always stay as they are.
 
 You can also choose the formats yourself, best first. The browser uses the first one it supports, and the last one becomes the `<img>` fallback. Use `'original'` when something other than a browser reads your images, such as an email program or an old feed reader:
 
@@ -171,7 +198,7 @@ import squeezeImages from '@squeezekit/vite-plugin-squeeze-images'
 squeezeImages({ formats: ['avif', 'webp', 'original'] })
 ```
 
-**`'original'` is optimized too.** It means the format of your file, not the file itself: a JPEG stays a JPEG and a PNG stays a PNG, but both are compressed again and get all [`widths`](#widths). JPEG files use MozJPEG, and PNG files stay lossless. To publish a file exactly as it is, use [`data-srcset-ignore`](https://github.com/squeezekit/vite-plugin-squeeze-images/blob/main/docs/per-image.md) on the image.
+**`'original'` is optimized too.** It means the format of your file, not the file itself: a JPEG stays a JPEG and a PNG stays a PNG, but both are compressed again and get all [`widths`](#widths). JPEG files use MozJPEG, and PNG files stay lossless. To publish a file exactly as it is, use [`data-srcset-ignore`](https://github.com/squeezekit/vite-plugin-squeeze-images/blob/main/docs/per-image.md) on the image, and [`exclude`](#include) when it is in `public/`.
 
 AVIF gives the smallest files and takes by far the longest to encode. For much faster builds, use `['webp']`. With a single format, the plugin creates no `<picture>`, only a `srcset`.
 
