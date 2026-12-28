@@ -64,6 +64,23 @@ squeezeImages({ favicon: { background: '#1d5fc4', padding: 0 } })
 
 An icon without any transparency fills the whole square already and is used as it is. Keep important parts away from its edges, because Android may cut them off.
 
+## Icons for dark mode
+
+When your icon is hard to see in a dark browser, link to a second one:
+
+```html
+<link rel="icon" href="./src/logo-dark.svg" media="(prefers-color-scheme: dark)" />
+<link rel="icon" href="./src/logo.svg" media="(prefers-color-scheme: light)" />
+```
+
+Each one gets its own ICO and PNG files, with the same `media`. An icon without `media` is for both modes. When you use one together with an icon for dark mode, write it first. Firefox then always shows the dark one, so it is better to give both a `media`.
+
+Home screens, manifests and `/favicon.ico` can only have one icon. They get the one without `media`, or else the one for light mode.
+
+Chrome and Edge follow `media`. Firefox and Safari do not look at it, and use the last icon that fits. That is why the icon for light mode should be the last one in your HTML.
+
+An SVG can also contain both versions, with `@media (prefers-color-scheme: dark)` in its `<style>`. Then one link is enough, but the ICO and PNG files only show the light version.
+
 ## Icons you already have
 
 The plugin keeps them and adds what is missing:
@@ -71,7 +88,7 @@ The plugin keeps them and adds what is missing:
 - With a link to an ICO file, or with `public/favicon.ico`, no other ICO file is created.
 - With a link to an `apple-touch-icon`, or with `public/apple-touch-icon.png`, that one is used. When it is an SVG, which iOS cannot read, it is converted.
 - PNG files with more pixels than their link promises are made smaller.
-- When a link has a `media` attribute, for example for dark mode, all icons stay as they are.
+- When a link has a `media` attribute that is not `(prefers-color-scheme: light)` or `(prefers-color-scheme: dark)`, all icons stay as they are.
 
 To leave the icons of one page alone, add `data-srcset-ignore` to one of the links. To turn icons off everywhere, use [`favicon: false`](options.md#favicon).
 

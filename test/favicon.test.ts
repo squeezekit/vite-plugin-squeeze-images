@@ -31,6 +31,7 @@ interface Link {
   href: string
   sizes: string | undefined
   type: string | undefined
+  media: string | undefined
 }
 
 /** Reads the icon links of a page, and checks that every file has the sizes its link promises. */
@@ -38,7 +39,13 @@ async function readLinks(output: Output, base = '/', name = 'index.html'): Promi
   const html = await output.read(name)
   const links = [...html.matchAll(/<link\b[^>]*>/g)].map(([tag]) => {
     const value = (attribute: string) => new RegExp(`\\s${attribute}="([^"]*)"`).exec(tag)?.[1]
-    return { rel: value('rel')!, href: value('href')!, sizes: value('sizes'), type: value('type') }
+    return {
+      rel: value('rel')!,
+      href: value('href')!,
+      sizes: value('sizes'),
+      type: value('type'),
+      media: value('media'),
+    }
   })
   for (const { rel, href, sizes, type } of links) {
     if (!rel.includes('icon') || !sizes) continue
@@ -265,6 +272,129 @@ describe('icons that already exist', () => {
   })
 })
 
+describe('icons for light and dark mode', () => {
+  const LIGHT = 'media="(prefers-color-scheme: light)"'
+  const DARK = 'media="(prefers-color-scheme: dark)"'
+  const [blue, white] = [
+    [29, 95, 196],
+    [255, 255, 255],
+  ]
+  /** Each icon with its color scheme and the color in its middle. */
+  async function describeIcons(output: Output): Promise<string[]> {
+    const links = await readLinks(output)
+    const colors = links.map(async ({ href }) => {
+      const file = path.join(output.dir, href)
+      const content = await readFile(file)
+      const start = href.endsWith('.ico') ? content.readUInt32LE(18) : 0
+      const { data, info } = await sharp(content.subarray(start)).raw().toBuffer({ resolveWithObject: true })
+      const middle = (Math.floor(info.height / 2) * info.width + Math.floor(info.width / 2)) * info.channels
+      const color = [...data.subarray(middle, middle + 3)]
+      return color.every((value, i) => Math.abs(value - white![i]!) < 3)
+        ? 'white'
+        : color.every((value, i) => Math.abs(value - blue![i]!) < 3)
+          ? 'blue'
+          : String(color)
+    })
+    const names = await Promise.all(colors)
+    return summary(links).map((text, i) => {
+      const scheme = /light|dark/.exec(links[i]!.media ?? '')?.[0] ?? 'all'
+      return `${scheme}: ${text} ${names[i]}`
+    })
+  }
+  const files = { 'light.svg': svg(), 'dark.svg': svg('#fff') }
+
+  it('get all icons in both colors, and the light ones come last', async () => {
+    const site = await fixture({
+      'index.html': page(
+        `<link rel="icon" href="./light.svg" ${LIGHT}>`,
+        `<link rel="icon" href="./dark.svg" ${DARK}>`,
+      ),
+      ...files,
+    })
+    const output = await site.build()
+    expect(await describeIcons(output)).toEqual([
+      'dark: icon .ico 16x16 32x32 48x48 white',
+      'dark: icon .png 192x192 white',
+      'light: icon .ico 16x16 32x32 48x48 blue',
+      'light: icon .png 192x192 blue',
+      'light: icon .svg - blue',
+      'dark: icon .svg - white',
+      'all: apple-touch-icon .png 180x180 blue',
+    ])
+    const [, , light] = await readLinks(output)
+    const read = (name: string): Promise<Buffer> => readFile(path.join(output.dir, name))
+    expect((await read('favicon.ico')).equals(await read(light!.href))).toBe(true)
+    const report = site.messages.join('\n')
+    expect(report).toMatch(/light\.svg -> 3 icons/)
+    expect(report).toMatch(/dark\.svg -> 2 icons/)
+  })
+
+  it.each([
+    ['dark', 'light.svg', 'dark.svg', DARK, 'blue', 'white'],
+    ['light', 'dark.svg', 'light.svg', LIGHT, 'white', 'blue'],
+  ])(
+    'use the icon without media when only %s mode has its own',
+    async (mode, all, own, media, first, second) => {
+      const site = await fixture({
+        'index.html': page(`<link rel="icon" href="./${all}">`, `<link rel="icon" href="./${own}" ${media}>`),
+        ...files,
+      })
+      const [dark, light] = mode === 'dark' ? [second, first] : [first, second]
+      expect(await describeIcons(await site.build())).toEqual([
+        `dark: icon .ico 16x16 32x32 48x48 ${dark}`,
+        `dark: icon .png 192x192 ${dark}`,
+        `light: icon .ico 16x16 32x32 48x48 ${light}`,
+        `light: icon .png 192x192 ${light}`,
+        `all: icon .svg - ${first}`,
+        `${mode}: icon .svg - ${second}`,
+        // The white icon has a white background there, like every other icon without an own one.
+        `all: apple-touch-icon .png 180x180 ${first}`,
+      ])
+    },
+  )
+
+  it('keep PNG files of the author, and add the same sizes for the other mode', async () => {
+    const color = (background: string): Promise<Buffer> =>
+      sharp({ create: { width: 600, height: 600, channels: 3, background } })
+        .png()
+        .toBuffer()
+    const site = await fixture({
+      'index.html': page(
+        `<link rel="icon" sizes="192x192" href="./light.png" ${LIGHT}>`,
+        `<link rel="icon" href="./dark.svg" ${DARK}>`,
+      ),
+      'light.png': await color('#1d5fc4'),
+      ...files,
+    })
+    expect(await describeIcons(await site.build())).toEqual([
+      'dark: icon .ico 16x16 32x32 48x48 white',
+      'dark: icon .png 192x192 white',
+      'light: icon .ico 16x16 32x32 48x48 blue',
+      'light: icon .png 192x192 blue',
+      'dark: icon .svg - white',
+      'all: apple-touch-icon .png 180x180 blue',
+    ])
+  })
+
+  it('get no ICO file when there is one for all visitors', async () => {
+    const site = await fixture({
+      'index.html': page(
+        '<link rel="icon" href="./own.ico" sizes="32x32" media="all">',
+        `<link rel="icon" href="./light.svg" ${LIGHT}>`,
+        `<link rel="icon" href="./dark.svg" ${DARK}>`,
+      ),
+      'own.ico': 'x'.repeat(5000),
+      ...files,
+    })
+    const output = await site.build()
+    const html = await output.read('index.html')
+    expect(html.match(/\.ico"/g)).toHaveLength(1)
+    const large = html.match(/<link [^>]*sizes="192x192"[^>]*>/g)!
+    expect(large.map((link) => /scheme: (\w+)/.exec(link)?.[1])).toEqual(['dark', 'light'])
+    expect(output.files).not.toContain('favicon.ico')
+  })
+})
+
 describe('web app manifests', () => {
   const links = ['<link rel="icon" href="/logo.svg">', '<link rel="manifest" href="/app/site.webmanifest">']
 
@@ -331,9 +461,14 @@ describe('pages stay as they are', () => {
     ['with a remote icon', '<link rel="icon" href="https://example.com/a.svg">', 'remote URL'],
     ['with only an ICO file', '<link rel="icon" href="/a.ico">', 'an ICO file is too small'],
     [
-      'with icons for light and dark mode',
+      'with an icon for dark mode only',
       '<link rel="icon" media="(prefers-color-scheme: dark)" href="/a.svg">',
-      'icons with a media attribute',
+      'there is only an icon for dark mode',
+    ],
+    [
+      'with an icon for large windows',
+      '<link rel="icon" media="(min-width: 800px)" href="/a.svg">',
+      'a media attribute that is not a color scheme',
     ],
   ])('%s', async (_, link, reason) => {
     const site = await fixture(

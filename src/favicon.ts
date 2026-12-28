@@ -48,6 +48,51 @@ function declaredSize(link: Tag): number | undefined {
 
 type LinkJob = Omit<Job, 'dialect'>
 
+/** The colors a visitor chose for all websites. An empty one means that the link is for both. */
+type Scheme = 'light' | 'dark' | ''
+
+/** Undefined for media that say something else, for example the size of the window. */
+function schemeOf(link: Tag): Scheme | undefined {
+  const media = find(link, 'media')?.value ?? ''
+  if (/^\s*(?:all\s*)?$/i.test(media)) return ''
+  const [, scheme] = /^\s*\(\s*prefers-color-scheme\s*:\s*(light|dark)\s*\)\s*$/i.exec(media) ?? []
+  return scheme?.toLowerCase() as Scheme | undefined
+}
+
+interface OwnIcon {
+  link: Tag
+  /** Undefined for ICO files, which are too small to create others from. */
+  icon: IconSource | undefined
+  scheme: Scheme
+}
+
+/** Icons that are created from one source. */
+interface IconSet {
+  source: IconSource
+  /** Empty when all visitors get the same icons. */
+  scheme: Scheme
+}
+
+/** The best source is the one with the most pixels. */
+const largest = (icons: OwnIcon[]): IconSource | undefined =>
+  icons
+    .flatMap(({ icon }) => icon ?? [])
+    .reduce<IconSource | undefined>((best, icon) => (best && best.size >= icon.size ? best : icon), undefined)
+
+/**
+ * Which icons have to be created, with the default ones last. Safari and Firefox do not look at
+ * `media`, and take the last one of several that fit. Chromium would show an icon without `media`
+ * in dark mode too when its size fits better, so then all of them have one.
+ */
+function planSets(own: OwnIcon[]): IconSet[] {
+  const of = (scheme: Scheme): IconSource | undefined => largest(own.filter((icon) => icon.scheme === scheme))
+  const both = of('')
+  if (own.every(({ scheme }) => !scheme)) return both ? [{ source: both, scheme: '' }] : []
+  const [dark, light] = [of('dark') ?? both, of('light') ?? both]
+  if (!light) return []
+  return [...(dark ? [{ source: dark, scheme: 'dark' as const }] : []), { source: light, scheme: 'light' }]
+}
+
 /** Points an existing link at a generated PNG file. */
 function pointTo(link: Tag, href: string, size: number): Edit {
   const values: [name: string, text: string][] = [
@@ -85,31 +130,37 @@ async function planIcons(job: LinkJob, links: Tag[], favicon: Required<FaviconOp
   }
 
   const icons = links.filter(isIcon)
-  if (icons.some((link) => find(link, 'media'))) throw new Skip('icons with a media attribute')
+  const schemes = icons.map(schemeOf)
+  if (schemes.includes(undefined)) throw new Skip('an icon with a media attribute that is not a color scheme')
   const [own, ownTouch] = await Promise.all([
-    Promise.all(icons.map(locate)),
+    Promise.all(
+      icons.map(async (link, i): Promise<OwnIcon> => ({ ...(await locate(link)), scheme: schemes[i]! })),
+    ),
     Promise.all(links.filter(isTouchIcon).map(locate)),
   ])
-  const drawable = own.flatMap(({ icon }) => icon ?? [])
-  if (drawable.length === 0) {
+  if (own.every(({ icon }) => !icon)) {
     throw new Skip('an ICO file is too small to create other icons from, use an SVG or a large PNG')
   }
-  if (drawable.some((icon) => icon.animated)) throw new Skip('animated image')
-  const source = drawable.reduce((best, icon) => (icon.size > best.size ? icon : best))
-  const sizes = source.vector ? favicon.sizes : planWidths(source.size, favicon.sizes)
+  if (own.some(({ icon }) => icon?.animated)) throw new Skip('animated image')
+  const sets = planSets(own)
+  if (sets.length === 0) throw new Skip('there is only an icon for dark mode')
+  // Home screens, manifests and `/favicon.ico` only have one icon for all visitors.
+  const source = largest(own.filter(({ scheme }) => !scheme)) ?? sets.at(-1)!.source
+  const sizesOf = ({ size, vector }: IconSource): number[] =>
+    vector ? favicon.sizes : planWidths(size, favicon.sizes)
 
   const page: PageIcons = { manifests: new Map() }
   const edits: Edit[] = []
   const before: string[] = []
   const after: string[] = []
-  const href = (variant: Variant): string => {
-    report.icon(source.file, [{ name: path.basename(variant.file), bytes: variant.bytes }])
+  const href = (variant: Variant, { file }: IconSource): string => {
+    report.icon(file, [{ name: path.basename(variant.file), bytes: variant.bytes }])
     return `href="${relativeUrls(from, [variant])}"`
   }
 
   // PNG links the author wrote keep their place, but do not need more pixels than they promise.
-  const present = new Set<number>()
-  for (const { link, icon } of own) {
+  const present: Record<Scheme, Set<number>> = { '': new Set(), light: new Set(), dark: new Set() }
+  for (const { link, icon, scheme } of own) {
     if (!icon) continue
     if (icon.vector) {
       const smaller = await context.svg?.(icon.file)
@@ -120,39 +171,46 @@ async function planIcons(job: LinkJob, links: Tag[], favicon: Required<FaviconOp
       }
       continue
     }
-    const size = Math.min(declaredSize(link) ?? sizes.at(-1)!, icon.size)
-    present.add(size)
+    const best = largest(own.filter((other) => other.scheme === scheme)) ?? icon
+    const size = Math.min(declaredSize(link) ?? sizesOf(best).at(-1)!, icon.size)
+    present[scheme].add(size)
     const png = await maker.png(icon, size)
-    if (icon.size > size || png.bytes < icon.bytes) edits.push(pointTo(link, href(png), size))
+    if (icon.size > size || png.bytes < icon.bytes) edits.push(pointTo(link, href(png, icon), size))
   }
 
-  const small = sizes.filter((size) => size <= ICO_LIMIT)
-  if (small.length > 0 && !inPublic('favicon.ico') && own.every(({ icon }) => icon)) {
-    const ico = await maker.ico(source, small)
-    page.ico = ico.file
-    before.push(`<link rel="icon" ${href(ico)} sizes="${small.map(square).join(' ')}">`)
-  }
-  for (const size of sizes) {
-    if (size <= ICO_LIMIT || present.has(size)) continue
-    const png = await maker.png(source, size)
-    before.push(`<link rel="icon" type="image/png" sizes="${square(size)}" ${href(png)}>`)
+  const small = (icon: IconSource): number[] => sizesOf(icon).filter((size) => size <= ICO_LIMIT)
+  /** Whether the author has an ICO file for these visitors. */
+  const hasIco = (scheme: Scheme): boolean =>
+    inPublic('favicon.ico') || own.some((link) => !link.icon && (!link.scheme || link.scheme === scheme))
+  if (small(source).length > 0 && !hasIco('')) page.ico = (await maker.ico(source, small(source))).file
+  for (const { source: icon, scheme } of sets) {
+    const media = scheme && ` media="(prefers-color-scheme: ${scheme})"`
+    if (small(icon).length > 0 && !hasIco(scheme)) {
+      const ico = await maker.ico(icon, small(icon))
+      before.push(`<link rel="icon" ${href(ico, icon)} sizes="${small(icon).map(square).join(' ')}"${media}>`)
+    }
+    for (const size of sizesOf(icon)) {
+      if (size <= ICO_LIMIT || present[scheme].has(size) || present[''].has(size)) continue
+      const png = await maker.png(icon, size)
+      before.push(`<link rel="icon" type="image/png" sizes="${square(size)}" ${href(png, icon)}${media}>`)
+    }
   }
 
   for (const { link, icon } of ownTouch) {
     if (!icon) continue
     if (icon.vector) {
       // iOS ignores SVG files here.
-      edits.push(pointTo(link, href(await maker.touch(icon)!), TOUCH_SIZE))
+      edits.push(pointTo(link, href(await maker.touch(icon)!, icon), TOUCH_SIZE))
       continue
     }
     const size = Math.min(declaredSize(link) ?? TOUCH_SIZE, icon.size)
     const png = await maker.png(icon, size, 'apple-touch-icon')
-    if (icon.size > size || png.bytes < icon.bytes) edits.push(pointTo(link, href(png), size))
+    if (icon.size > size || png.bytes < icon.bytes) edits.push(pointTo(link, href(png, icon), size))
   }
   if (ownTouch.length === 0 && !inPublic('apple-touch-icon.png')) {
     const touch = maker.touch(source)
     if (touch) {
-      after.push(`<link rel="apple-touch-icon" sizes="${square(TOUCH_SIZE)}" ${href(await touch)}>`)
+      after.push(`<link rel="apple-touch-icon" sizes="${square(TOUCH_SIZE)}" ${href(await touch, source)}>`)
     } else {
       const where = `${report.relative(id)}:${lineAt(code, icons[0]!.start)}`
       report.skipped(where, 'apple-touch-icon', `the icon is smaller than ${TOUCH_SIZE}px`)

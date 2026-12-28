@@ -26,7 +26,7 @@ Important details:
 - [Settings for a single image](docs/per-image.md): `data-srcset-*` attributes and editor completion
 - [Existing srcset and picture](docs/existing-srcset.md): what is added to markup that is already responsive
 - [Frameworks](docs/frameworks.md): what is supported in HTML, React, Vue, Svelte and CSS, mobile apps with Capacitor, Vite+, Rolldown and Rollup
-- [Favicons](docs/favicon.md): which icons are created from one SVG or PNG, home screen icons, web app manifests
+- [Favicons](docs/favicon.md): which icons are created from one SVG or PNG, icons for dark mode, home screen icons, web app manifests
 - [Recipes](docs/recipes.md): caching in CI, faster builds, flex and grid layouts, different settings per folder, prerendered and server-rendered sites
 - [Troubleshooting](docs/troubleshooting.md): reasons why an image is skipped, and other common problems
 - [License](docs/license.md): who can use the plugin for free, and how to buy a license

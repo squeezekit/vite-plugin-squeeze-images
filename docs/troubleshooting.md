@@ -46,12 +46,13 @@ The HTML points to files that do not exist (404), and the report of the server b
 
 For favicons:
 
-| Reason in the report                                  | What to do                                                         |
-| ----------------------------------------------------- | ------------------------------------------------------------------ |
-| `an ICO file is too small to create other icons from` | Link to an SVG or a large PNG instead.                             |
-| `the icon is smaller than 180px`                      | Use a larger file. Icons are never upscaled.                       |
-| `icons with a media attribute`                        | Nothing. The plugin does not change icons for light and dark mode. |
-| `the manifest already has icons`                      | Nothing, or remove `icons` from the manifest to get new ones.      |
+| Reason in the report                                        | What to do                                                                          |
+| ----------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `an ICO file is too small to create other icons from`       | Link to an SVG or a large PNG instead.                                              |
+| `the icon is smaller than 180px`                            | Use a larger file. Icons are never upscaled.                                        |
+| `an icon with a media attribute that is not a color scheme` | Nothing, or use `(prefers-color-scheme: light)` and `(prefers-color-scheme: dark)`. |
+| `there is only an icon for dark mode`                       | Add [an icon for light mode](favicon.md#icons-for-dark-mode).                       |
+| `the manifest already has icons`                            | Nothing, or remove `icons` from the manifest to get new ones.                       |
 
 An image that does not appear in the report at all is not in a file type the plugin reads. See [the overview](frameworks.md).
 

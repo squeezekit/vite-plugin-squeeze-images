@@ -14,7 +14,7 @@ _Part of [SqueezeKit](https://github.com/squeezekit), a family of Vite plugins t
 - **HTML, React, Vue, Svelte and CSS** backgrounds, including Sass and `@import`.
 - **No mushy photos.** Each file is compared with your image, and gets a better quality when details would be lost.
 - **Animations and SVG too.** Animated GIF, PNG and WebP files get much smaller and keep moving, and [SVGO](docs/options.md#svg) can shrink your SVGs.
-- **All favicons from one file.** Link to your SVG or PNG, and get the icons for browsers, iOS and Android.
+- **All favicons from one file.** Link to your SVG or PNG, and get the icons for browsers, iOS and Android. A second file for dark mode works too.
 - **Mobile apps.** With [`app: true`](docs/options.md#app), each image is one small file in your Capacitor app.
 - **Works hard once.** Builds look for the smallest files, dev is quick, and a cache makes sure that no image is encoded twice.
 - **Fully typed.** Your editor completes every option and explains it.
@@ -168,7 +168,6 @@ Ideas for the next versions. They have no dates yet, and the order can change. I
 
 - **Markdown, MDX and Astro files.** Images in them should get the same markup as in HTML.
 - **HTML templates of frameworks**, such as `app.html` of SvelteKit, and icons in components.
-- **Icons for dark mode**, which are links with a `media` attribute.
 - **JPEG XL**, as soon as [sharp](https://sharp.pixelplumbing.com) can write it. The [`formats`](docs/options.md#formats) option is ready for it.
 - **Automatic tests with frameworks**, such as SvelteKit, React Router and Nuxt.
 

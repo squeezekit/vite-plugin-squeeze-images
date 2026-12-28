@@ -68,6 +68,7 @@ Run `npm run check` and `npm test` before you say that something is done.
 - `vue/compiler-sfc` caches parsed files, and compiling changes them. `src/transforms/vue.ts` passes its own `sourceRoot` to get a separate copy.
 - New `<source>` elements are `hidden`. Without it, each one becomes an item in grid and flex layouts when the `<picture>` has `display: contents`. Write `hidden` without a value, because React leaves out `hidden=""`.
 - Browsers prefer ICO, SVG or PNG in different situations. Read `docs/favicon.md` before you change the order or the attributes of icon links.
+- Chromium leaves out icon links with `media` that does not fit, and then takes the last one with the best size. Firefox and WebKit do not look at `media`. So with dark mode, every created icon needs its `media`, and the light ones come last.
 - `favicon.ico` is written twice: with a hash for the link, and as `/favicon.ico` for programs that do not read the HTML.
 - A preload link needs the same candidates, `sizes` and type as the first `<source>`, or browsers load two files. Every way to change an image has to say in `shown` what browsers load first.
 - The plugin can be used twice in one config. An instance must not process files that another one created, or remove its CSS markers and `data-srcset-*` attributes.
@@ -83,7 +84,7 @@ Run `npm run check` and `npm test` before you say that something is done.
 - Only `app` may remove originals from the output. On websites, a server or a manifest can still use them.
 - Without Vite, `configResolved` never runs and `this.environment` does not exist. Check `standalone` before you use it.
 - Images in `public/` are written with `order: 'post'`, so that other plugins with files of the same name come first. `squeezeGame()` puts textures there.
-- sharp only reads the first picture of an animated PNG, so `src/apng.ts` puts all of them together. `join` needs `animated: true` twice, or `resize()` drops all pictures but the first without an error.
+- sharp only reads the first picture of an animated PNG, so `src/apng.ts` puts all of them together. `join` needs `animated: true` twice, or `resize()` squeezes all pictures into a single one without an error.
 - Mistakes in a lossy animation add up from one picture to the next. Compare the pictures of the finished file, and never encode single ones to find the quality.
 - Raise `ANIMATION_VERSION` when animated PNG and WebP files give other files.
 - SVGO removes every `id` that a file does not use itself, and the drawing looks the same. `src/public.ts` leaves such files alone, because they can be sprites.

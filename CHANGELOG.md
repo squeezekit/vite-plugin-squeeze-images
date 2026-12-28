@@ -7,6 +7,7 @@ This project follows [Semantic Versioning](https://semver.org).
 - `<link rel="preload" as="image">` in HTML files loads the new file. Before, browsers loaded your original in addition to the new one. It works for images in HTML, in components and in [CSS backgrounds](docs/recipes.md#load-the-most-important-image-first)
 - **Changed:** PNG, JPEG and WebP files in `public/` get smaller under their own name, also when only your scripts know them. By default, no pixel changes. The new option [`public`](docs/options.md#public) can compress them more, or leave them as they are
 - **Changed:** Animated PNG files become animated WebP, like animated GIFs. Animated WebP files get smaller sizes for small screens, and lose no quality at their full size. Before, both stayed as they were. Use `exclude` for files that should stay
+- Creates [favicons for dark mode](docs/favicon.md#icons-for-dark-mode), when an icon link has `media="(prefers-color-scheme: dark)"`. Before, all icons of such a page stayed as they were
 - Leaves GIF files alone that are transparent in browsers without saying so in the file. Before, the new files showed black or another color in these places
 - There is no warning "Image not found" any more for a relative URL that leads to a file in `public/` at runtime
 - `vite-ignore` or `data-srcset-ignore` on a preload link does not turn off [favicons](docs/favicon.md) any more
