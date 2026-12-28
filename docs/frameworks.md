@@ -1,4 +1,4 @@
-# HTML, React, Vue, Svelte, CSS and apps
+# HTML, React, Vue, Svelte, Markdown, CSS and apps
 
 The plugin finds images in your source files, so it needs to know at build time which file an image is. In short:
 
@@ -64,6 +64,45 @@ import hero from './hero.jpg'
 ```
 
 A relative `src="./hero.jpg"` works in dev and in builds. Svelte alone would need an import for it.
+
+## Markdown and MDX
+
+```md
+![The harbor in the morning](./harbor.jpg)
+```
+
+An image in Markdown gets the same `<picture>` as an `<img>`, and stays in its paragraph, table or link. This works with:
+
+| Tool                                                                            | Files                                                      |
+| ------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| [VitePress](https://vitepress.dev) 2                                            | `.md`                                                      |
+| [`@mdx-js/rollup`](https://mdxjs.com/packages/rollup/) 3                        | `.mdx`, and `.md` when MDX compiles it                     |
+| [mdsvex](https://mdsvex.com) 1.2                                                | `.svx`, and others in `extensions` of mdsvex and of Svelte |
+| [`unplugin-vue-markdown`](https://github.com/unplugin/unplugin-vue-markdown) 32 | `.md`                                                      |
+
+For mdsvex and `unplugin-vue-markdown`, put `squeezeImages()` behind their plugin. The build warns you when the order is wrong. In VitePress, add the plugin to `vite.plugins` in `.vitepress/config.js`:
+
+```js
+import squeezeImages from '@squeezekit/vite-plugin-squeeze-images'
+
+export default {
+  vite: {
+    plugins: [squeezeImages()],
+  },
+}
+```
+
+- `<img>` and `<picture>` in these files work too. In VitePress, `:src` with an imported image does not.
+- In VitePress, attributes in braces stay, such as `![Logo](./logo.png){width=200}`. You can also use them for [the settings of a single image](per-image.md).
+- A relative `./harbor.jpg` works in MDX. MDX alone would need another plugin for it.
+- In MDX, your own component for `img` still gets the image. It shows the new files when it renders an `<img>`. When it puts another element around it, browsers do not see the `<source>` elements, and load WebP instead of AVIF.
+- In VitePress, `![…](…)` in a heading stays as it is, because VitePress makes the link to the heading from its text. An `<img>` in a heading works.
+- Files that VitePress includes with `<!-- @include: ./part.md -->` stay as they are.
+- VitePress with `markdown: { html: false }` does not allow a `<picture>`, so all images stay as they are.
+
+To leave Markdown files alone, use [`markdown: false`](options.md#markdown).
+
+Astro is not supported. It has its own [`<Picture>` component](https://docs.astro.build/en/guides/images/) for the same task.
 
 ## CSS
 

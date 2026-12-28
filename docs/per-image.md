@@ -1,6 +1,6 @@
 # Settings for a single image
 
-Attributes on an `<img>` override the plugin options for that image. They work the same in HTML, JSX, Vue and Svelte, and are removed from the output. For an image inside a `<picture>`, put them on the `<img>`.
+Attributes on an `<img>` override the plugin options for that image. They work the same in HTML, JSX, Vue, Svelte and MDX, and are removed from the output. For an image inside a `<picture>`, put them on the `<img>`.
 
 | Attribute             | Example           | Effect                                          |
 | --------------------- | ----------------- | ----------------------------------------------- |
@@ -16,6 +16,8 @@ Attributes on an `<img>` override the plugin options for that image. They work t
 <!-- A photo where details matter -->
 <img src="./product.jpg" data-srcset-quality="75" alt="" />
 ```
+
+In the Markdown files of VitePress, write them in braces: `![Thumbnail](./thumb.jpg){data-srcset-widths="160,320"}`.
 
 `data-srcset-quality` uses the same number for all formats, and the same number looks different in each. If you often need it, change [`encode`](options.md#encode) instead.
 

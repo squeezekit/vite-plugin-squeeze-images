@@ -25,7 +25,7 @@ export default defineConfig({
 })
 ```
 
-It works next to the React, Vue and Svelte plugins, and the order does not matter:
+It works next to the React, Vue and Svelte plugins. The order only matters for [some Markdown plugins](frameworks.md#markdown-and-mdx):
 
 ```ts
 import { defineConfig } from 'vite'

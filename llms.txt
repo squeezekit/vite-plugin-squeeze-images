@@ -1,6 +1,6 @@
 # @squeezekit/vite-plugin-squeeze-images
 
-> A Vite plugin that turns images into responsive AVIF and WebP versions at build time. It works on plain `<img>` tags, on a `srcset` or `<picture>` that already exists, and on CSS backgrounds, in HTML, React, Vue and Svelte projects. It also creates all favicons from one `<link rel="icon">` in HTML files.
+> A Vite plugin that turns images into responsive AVIF and WebP versions at build time. It works on plain `<img>` tags, on a `srcset` or `<picture>` that already exists, and on CSS backgrounds, in HTML, React, Vue, Svelte, Markdown and MDX files. It also creates all favicons from one `<link rel="icon">` in HTML files.
 
 Install it with `npm install -D @squeezekit/vite-plugin-squeeze-images` and add `squeezeImages()` to `plugins` in `vite.config.ts`. It needs Vite 8 or later and Node.js 26 or later, and works without options.
 
@@ -16,6 +16,8 @@ Important details:
 - For mobile apps with Capacitor, use `app: true` or `SQUEEZEKIT_IMAGE_APP=1`. Each image then becomes one file.
 - The license is BUSL-1.1, not an open source license. The plugin is free for people and companies with up to US $500,000 a year and up to 50 people. Larger companies need a [license](docs/license.md), from US $49 a month. A bundle covers all SqueezeKit packages, from US $99 a month.
 - Angular is not supported, because `ng build` does not use Vite.
+- Images in Markdown work with VitePress 2, `@mdx-js/rollup`, mdsvex and `unplugin-vue-markdown`. For the last two, `squeezeImages()` has to come behind their plugin.
+- Astro is not supported. It has its own `<Picture>` component.
 - Images that are remote or only known at runtime are skipped.
 - Settings go into the plugin options, `SQUEEZEKIT_IMAGE_*` environment variables or `data-srcset-*` attributes. There are no command line flags.
 
@@ -25,7 +27,7 @@ Important details:
 - [Options](docs/options.md): every option with type, default and example, and the environment variables
 - [Settings for a single image](docs/per-image.md): `data-srcset-*` attributes and editor completion
 - [Existing srcset and picture](docs/existing-srcset.md): what is added to markup that is already responsive
-- [Frameworks](docs/frameworks.md): what is supported in HTML, React, Vue, Svelte and CSS, mobile apps with Capacitor, Vite+, Rolldown and Rollup
+- [Frameworks](docs/frameworks.md): what is supported in HTML, React, Vue, Svelte, Markdown, MDX and CSS, mobile apps with Capacitor, Vite+, Rolldown and Rollup
 - [Favicons](docs/favicon.md): which icons are created from one SVG or PNG, icons for dark mode, home screen icons, web app manifests
 - [Recipes](docs/recipes.md): caching in CI, faster builds, flex and grid layouts, different settings per folder, prerendered and server-rendered sites
 - [Troubleshooting](docs/troubleshooting.md): reasons why an image is skipped, and other common problems

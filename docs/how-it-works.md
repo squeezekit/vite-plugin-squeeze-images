@@ -4,7 +4,7 @@ The plugin rewrites source files before Vite and your framework see them. It doe
 
 ## For each image in markup
 
-1. **Find it.** HTML is parsed with parse5, JSX with Vite's own parser, and Vue and Svelte files with the compiler from your project.
+1. **Find it.** HTML is parsed with parse5, JSX with Vite's own parser, and Vue and Svelte files with the compiler from your project. Markdown files are read after your Markdown plugin has turned them into a component. Only VitePress has no such step, so its files are parsed with [Lezer](https://lezer.codemirror.net).
 2. **Resolve it.** The `src` or `srcset` has to lead to a file on disk. Otherwise the image is skipped, and the reason goes into the report.
 3. **Plan it.** The plugin decides on formats and widths, taking into account what you already wrote.
 4. **Encode it.** sharp creates the files. EXIF rotation is applied, colors are converted to sRGB, and metadata such as the location of a photo is removed. The largest width comes first. A format that saves nothing there is dropped, and its other widths are not encoded.

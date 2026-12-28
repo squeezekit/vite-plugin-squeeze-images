@@ -52,7 +52,7 @@ function constant(value: Node): string | undefined {
 }
 
 /** Names that are declared anywhere below the top level imports, and may shadow them. */
-function declaredNames(program: Node): Set<string> {
+export function declaredNames(program: Node): Set<string> {
   const names = new Set<string>()
   const add = (pattern: Node): void =>
     walk(pattern, (node) => {
@@ -67,32 +67,40 @@ function declaredNames(program: Node): Set<string> {
   return names
 }
 
-export async function transformJsx(
-  context: Context,
-  code: string,
-  id: string,
-  resolve: { url: ResolveId; import: ResolveImport },
-): Promise<MagicString | undefined> {
-  const { program, errors } = parseSync(id, code) as { program: Node; errors: unknown[] }
-  // Leave syntax errors to the plugin that compiles the file. It explains them better.
-  if (errors.length > 0) return undefined
+/** An `<img>`, with the `<picture>` around it when there is one. */
+export interface JsxImage {
+  node: Node
+  picture: Node | undefined
+}
 
-  const elements: { node: Node; picture: Node | undefined }[] = []
+export function findImages(program: Node): JsxImage[] {
+  const found: JsxImage[] = []
   const visit = (root: Node, picture: Node | undefined): void =>
     walk(root, (node) => {
       if (node.type !== 'JSXElement') return
       const name = node.openingElement.name.name
-      if (name === 'img') elements.push({ node, picture })
+      if (name === 'img') found.push({ node, picture })
       if (name !== 'picture') return
       visit(node.children, node)
       return false
     })
   visit(program, undefined)
-  if (elements.length === 0) return undefined
+  return found
+}
 
-  const { files: images, statements: own } = await importedImages(program.body, resolve.import)
-  const shadowed = images.size > 0 ? declaredNames(program) : new Set<string>()
+export interface JsxJob {
+  context: Context
+  code: string
+  id: string
+  output: MagicString
+  resolve: ResolveId
+  /** The file behind the name of an imported image. */
+  fileOf(name: string): string | undefined
+}
 
+/** Rewrites one image. `names` collects the imports that it needs. */
+export function rewriteJsxImage(job: JsxJob, { node, picture }: JsxImage, names: Imports): Promise<void> {
+  const { context, code, id, output } = job
   const toTag = (element: Node): Tag => {
     const { name, attributes } = element.openingElement
     const list: Attribute[] = []
@@ -104,23 +112,21 @@ export async function transformJsx(
       }
       const expression =
         node.value?.type === 'JSXExpressionContainer' ? unwrap(node.value.expression) : undefined
-      const variable = expression?.type === 'Identifier' ? expression.name : undefined
       list.push({
         name: String(node.name.name?.name ?? node.name.name).toLowerCase(),
         start: node.start,
         end: node.end,
         raw: code.slice(node.start, node.end),
         value: constant(node.value),
-        file: variable && !shadowed.has(variable) ? images.get(variable) : undefined,
+        file: expression?.type === 'Identifier' ? job.fileOf(expression.name) : undefined,
       })
     }
     return { start: element.start, end: element.end, nameEnd: name.end, attributes: list, spread }
   }
 
-  const imports = Imports.forElements(elements, code)
   const from = path.dirname(id)
-  const dialectFor = (names: Imports): Dialect => ({
-    resolve: (url) => resolveImage({ url, from, config: context.config, resolveId: resolve.url }),
+  const dialect: Dialect = {
+    resolve: (url) => resolveImage({ url, from, config: context.config, resolveId: job.resolve }),
     attribute: (name, value) =>
       name === 'style'
         ? `style={${styleObject(value)}}`
@@ -133,28 +139,43 @@ export async function transformJsx(
     hoist: ({ name }) => name === 'key' || name === 'slot',
     close: ' />',
     needsImports: true,
-  })
+  }
 
+  const markup: ImageMarkup = { img: toTag(node) }
+  if (picture) {
+    const children = picture.children.filter((child: Node) => {
+      if (child.type === 'JSXText') return child.value.trim() !== ''
+      return !(child.type === 'JSXExpressionContainer' && child.expression.type === 'JSXEmptyExpression')
+    })
+    const sources = children.filter((child: Node) => child.openingElement?.name.name === 'source')
+    markup.picture = {
+      tag: toTag(picture),
+      sources: sources.map(toTag),
+      dynamic: children.length !== sources.length + 1 || !children.includes(node),
+    }
+  }
+  return rewriteImage({ context, dialect, code, id, output }, markup)
+}
+
+export async function transformJsx(
+  context: Context,
+  code: string,
+  id: string,
+  resolve: { url: ResolveId; import: ResolveImport },
+): Promise<MagicString | undefined> {
+  const { program, errors } = parseSync(id, code) as { program: Node; errors: unknown[] }
+  // Leave syntax errors to the plugin that compiles the file. It explains them better.
+  if (errors.length > 0) return undefined
+  const found = findImages(program)
+  if (found.length === 0) return undefined
+
+  const { files, statements: own } = await importedImages(program.body, resolve.import)
+  const shadowed = files.size > 0 ? declaredNames(program) : new Set<string>()
+  const imports = Imports.forElements(found, code)
   const output = new MagicString(code)
-  await Promise.all(
-    elements.map(({ node, picture }, index) => {
-      const markup: ImageMarkup = { img: toTag(node) }
-      if (picture) {
-        const children = picture.children.filter((child: Node) => {
-          if (child.type === 'JSXText') return child.value.trim() !== ''
-          return !(child.type === 'JSXExpressionContainer' && child.expression.type === 'JSXEmptyExpression')
-        })
-        const sources = children.filter((child: Node) => child.openingElement?.name.name === 'source')
-        markup.picture = {
-          tag: toTag(picture),
-          sources: sources.map(toTag),
-          dynamic: children.length !== sources.length + 1 || !children.includes(node),
-        }
-      }
-      const dialect = dialectFor(imports[index]!)
-      return rewriteImage({ context, dialect, code, id, output }, markup)
-    }),
-  )
+  const fileOf = (name: string) => (shadowed.has(name) ? undefined : files.get(name))
+  const job: JsxJob = { context, code, id, output, resolve: resolve.url, fileOf }
+  await Promise.all(found.map((image, index) => rewriteJsxImage(job, image, imports[index]!)))
   if (!output.hasChanged()) return undefined
   removeUnusedImports(output, own)
 

@@ -19,31 +19,31 @@ Run `npm run check` and `npm test` before you say that something is done.
 
 ## Code
 
-| File                | Task                                                                            |
-| ------------------- | ------------------------------------------------------------------------------- |
-| `src/index.ts`      | Entry. Returns four Vite plugins: markup, CSS marking, output, `public/`        |
-| `src/options.ts`    | Option types with their editor documentation, defaults, validation, environment |
-| `src/context.ts`    | What the transforms share in one build                                          |
-| `src/resolve.ts`    | Which image files the core looks for                                            |
-| `src/srcset.ts`     | Reads `srcset` values                                                           |
-| `src/picture.ts`    | Decides on formats, widths and `sizes`                                          |
-| `src/targets.ts`    | Which formats the target browsers need                                          |
-| `src/encoder.ts`    | sharp, and the names of files in the cache                                      |
-| `src/svg.ts`        | Makes SVG files smaller with SVGO from the user's project                       |
-| `src/search.ts`     | Raises the quality until details stay, and the search with `effort: 'paranoid'` |
-| `src/similarity.ts` | Measures how similar two images look                                            |
-| `src/rewrite.ts`    | Edits an `<img>` or `<picture>`, the same for all file types                    |
-| `src/favicon.ts`    | Completes the icon links of an HTML file and web app manifests                  |
-| `src/apng.ts`       | Reads the pictures of animated PNG files                                        |
-| `src/gif.ts`        | Finds GIF files that sharp shows in another way than browsers                   |
-| `src/public.ts`     | Makes images in `public/` smaller under their own name                          |
-| `src/clean.ts`      | Makes a file smaller without a change to any pixel                              |
-| `src/preload.ts`    | Lets `<link rel="preload" as="image">` load what the image loads                |
-| `src/icons.ts`      | Draws icons with sharp and packs ICO files                                      |
-| `src/transforms/`   | One file per file type. Finds images and describes the syntax as a `Dialect`    |
-| `src/standalone.ts` | Replaces what Vite does when Rolldown or Rollup runs the plugin alone           |
-| `src/report.ts`     | What is printed after a build                                                   |
-| `types/`            | Completion for `data-srcset-*` attributes, published as it is                   |
+| File                | Task                                                                                   |
+| ------------------- | -------------------------------------------------------------------------------------- |
+| `src/index.ts`      | Entry. Returns six Vite plugins: markup, Markdown, MDX, CSS marking, output, `public/` |
+| `src/options.ts`    | Option types with their editor documentation, defaults, validation, environment        |
+| `src/context.ts`    | What the transforms share in one build                                                 |
+| `src/resolve.ts`    | Which image files the core looks for                                                   |
+| `src/srcset.ts`     | Reads `srcset` values                                                                  |
+| `src/picture.ts`    | Decides on formats, widths and `sizes`                                                 |
+| `src/targets.ts`    | Which formats the target browsers need                                                 |
+| `src/encoder.ts`    | sharp, and the names of files in the cache                                             |
+| `src/svg.ts`        | Makes SVG files smaller with SVGO from the user's project                              |
+| `src/search.ts`     | Raises the quality until details stay, and the search with `effort: 'paranoid'`        |
+| `src/similarity.ts` | Measures how similar two images look                                                   |
+| `src/rewrite.ts`    | Edits an `<img>` or `<picture>`, the same for all file types                           |
+| `src/favicon.ts`    | Completes the icon links of an HTML file and web app manifests                         |
+| `src/apng.ts`       | Reads the pictures of animated PNG files                                               |
+| `src/gif.ts`        | Finds GIF files that sharp shows in another way than browsers                          |
+| `src/public.ts`     | Makes images in `public/` smaller under their own name                                 |
+| `src/clean.ts`      | Makes a file smaller without a change to any pixel                                     |
+| `src/preload.ts`    | Lets `<link rel="preload" as="image">` load what the image loads                       |
+| `src/icons.ts`      | Draws icons with sharp and packs ICO files                                             |
+| `src/transforms/`   | One file per file type. Finds images and describes the syntax as a `Dialect`           |
+| `src/standalone.ts` | Replaces what Vite does when Rolldown or Rollup runs the plugin alone                  |
+| `src/report.ts`     | What is printed after a build                                                          |
+| `types/`            | Completion for `data-srcset-*` attributes, published as it is                          |
 
 `@squeezekit/core` contains what all SqueezeKit plugins share: the cache, finding files, reading CSS, checks of options and the report. Its code is in [squeezekit/core](https://github.com/squeezekit/core). To try a change there, run `npm run build` in it and `npm install --no-save ../core` here.
 
@@ -66,6 +66,10 @@ Run `npm run check` and `npm test` before you say that something is done.
 - `image-set()` has to be written after minification, or the minifier removes the line for older browsers.
 - In production builds, Vue makes the id of scoped styles from the code of a component. That is why `src/transforms/vue.ts` writes `Encoder.shortName()` instead of the path of the cache, and `resolveId` finds the file. Vue only does this with `NODE_ENV=production`, and tests have to set that.
 - `vue/compiler-sfc` caches parsed files, and compiling changes them. `src/transforms/vue.ts` passes its own `sourceRoot` to get a separate copy.
+- Markdown needs three ways. mdsvex and `unplugin-vue-markdown` create a component first, and the transforms for Svelte and Vue change that. VitePress compiles Markdown and Vue in one step, so `src/transforms/markdown.ts` changes the source. MDX is changed after it is compiled, because a `<picture>` in the source loses its paragraph and the component that users set for `img`.
+- For Markdown, a tag that is alone on its line is a block, and everything else is a part of a paragraph. A new `<picture>` has to stay what the original was. `test/markdown.test.ts` compares the elements around it. Lezer does not know that `<img />` alone on a line is a block.
+- Code that a Markdown tool created has other lines than the file of the author. `context.lineOf` finds the right one for messages.
+- VitePress keeps one Markdown renderer for all builds in a process, with the settings of the first one. Tests call `disposeMdItInstance()`.
 - New `<source>` elements are `hidden`. Without it, each one becomes an item in grid and flex layouts when the `<picture>` has `display: contents`. Write `hidden` without a value, because React leaves out `hidden=""`.
 - Browsers prefer ICO, SVG or PNG in different situations. Read `docs/favicon.md` before you change the order or the attributes of icon links.
 - Chromium leaves out icon links with `media` that does not fit, and then takes the last one with the best size. Firefox and WebKit do not look at `media`. So with dark mode, every created icon needs its `media`, and the light ones come last.

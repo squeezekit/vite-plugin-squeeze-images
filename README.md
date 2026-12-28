@@ -12,6 +12,7 @@ _Part of [SqueezeKit](https://github.com/squeezekit), a family of Vite plugins t
 - **Improves existing `srcset`s.** Adds missing formats and widths, and keeps your files, `sizes` and art direction.
 - **Only the formats you need.** Follows the browsers in your Vite config: AVIF with a WebP fallback by default, and no JPEG.
 - **HTML, React, Vue, Svelte and CSS** backgrounds, including Sass and `@import`.
+- **Markdown and MDX**, with [VitePress, mdsvex and others](docs/frameworks.md#markdown-and-mdx).
 - **No mushy photos.** Each file is compared with your image, and gets a better quality when details would be lost.
 - **Animations and SVG too.** Animated GIF, PNG and WebP files get much smaller and keep moving, and [SVGO](docs/options.md#svg) can shrink your SVGs.
 - **All favicons from one file.** Link to your SVG or PNG, and get the icons for browsers, iOS and Android. A second file for dark mode works too.
@@ -127,7 +128,7 @@ These attributes are removed from the output. [More about them](docs/per-image.m
 - [All options](docs/options.md)
 - [Settings for a single image](docs/per-image.md)
 - [Existing `srcset` and `<picture>`](docs/existing-srcset.md)
-- [HTML, React, Vue, Svelte, CSS and apps](docs/frameworks.md): also Capacitor, Vite+, Rolldown and Rollup
+- [HTML, React, Vue, Svelte, Markdown, CSS and apps](docs/frameworks.md): also Capacitor, Vite+, Rolldown and Rollup
 - [Favicons](docs/favicon.md)
 - [Recipes](docs/recipes.md): caching in CI, faster builds, flex and grid layouts, server-rendered sites
 - [Troubleshooting](docs/troubleshooting.md)
@@ -158,7 +159,7 @@ There is also an [llms.txt](llms.txt) with a short summary and links to all docu
 
 - **Images only known at runtime**, such as `<img src={user.avatar}>`, and remote images. Use an image CDN for those. Files in your `public/` folder still [get smaller](docs/options.md#public), but without a `<picture>`.
 - **Angular.** Its build does not use Vite. [Why](docs/frameworks.md#angular).
-- **Astro, Markdown and MDX files**, for now. Images in components they use are processed.
+- **Astro files.** Astro has [its own component](docs/frameworks.md#markdown-and-mdx) for this. Images in React, Vue and Svelte components are processed.
 
 Some of this is on the [roadmap](#roadmap).
 
@@ -166,7 +167,6 @@ Some of this is on the [roadmap](#roadmap).
 
 Ideas for the next versions. They have no dates yet, and the order can change. If you need one of them, or something else, please [open an issue](https://github.com/squeezekit/vite-plugin-squeeze-images/issues).
 
-- **Markdown, MDX and Astro files.** Images in them should get the same markup as in HTML.
 - **HTML templates of frameworks**, such as `app.html` of SvelteKit, and icons in components.
 - **JPEG XL**, as soon as [sharp](https://sharp.pixelplumbing.com) can write it. The [`formats`](docs/options.md#formats) option is ready for it.
 - **Automatic tests with frameworks**, such as SvelteKit, React Router and Nuxt.

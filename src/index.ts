@@ -1,22 +1,27 @@
 import { createRequire } from 'node:module'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { removeUnused, sourceFinder, textOf, updateMetadata } from '@squeezekit/core'
-import { normalizePath, type Plugin, type ResolvedConfig } from 'vite'
+import type MagicString from 'magic-string'
+import { normalizePath, type Plugin, type ResolvedConfig, type Rolldown } from 'vite'
+import type * as VueCompiler from 'vue/compiler-sfc'
 import { createContext, type Context } from './context.ts'
 import { MIME, checkJxl, type Prepared, type SourceFormat } from './encoder.ts'
 import { writeIcons } from './favicon.ts'
 import { resolveOptions, type ImageOptions } from './options.ts'
 import { finishPreloads } from './preload.ts'
 import { writePublic } from './public.ts'
+import { lineAt } from './rewrite.ts'
 import { defaultConfig, loadGenerated, resolveGenerated } from './standalone.ts'
 import { SvgOptimizer } from './svg.ts'
 import { markCss, shrinkInlined, transformCss, transformScript, type CssOutput } from './transforms/css.ts'
 import { linksIn, transformHtml } from './transforms/html.ts'
 import { transformJsx } from './transforms/jsx.ts'
+import { transformMarkdown, type MarkdownSettings } from './transforms/markdown.ts'
+import { COMPILED_MDX, transformMdx } from './transforms/mdx.ts'
 import { transformSvelte } from './transforms/svelte.ts'
 import { transformVue } from './transforms/vue.ts'
 
@@ -74,6 +79,59 @@ async function sendPrepared(
   response.end(request.method === 'HEAD' ? undefined : content)
 }
 
+/** A tool that compiles Markdown files, and what it creates from them. */
+type MarkdownTool =
+  /** Compiles Markdown and Vue in one step, so images have to change before it. */
+  | { kind: 'vitepress'; settings: MarkdownSettings }
+  /** Creates a component that another plugin compiles, so images have to change between the two. */
+  | { kind: 'vue' | 'svelte'; name: string; extensions: string[] }
+
+/** The settings of VitePress that change what an image in Markdown becomes. */
+interface VitePressConfig {
+  vitepress?: { markdown?: { html?: boolean; attrs?: unknown; image?: false | { lazyLoad?: boolean } } }
+}
+
+function findMarkdownTools(config: ResolvedConfig): MarkdownTool[] {
+  const tools: MarkdownTool[] = []
+  const { vitepress } = config as VitePressConfig
+  const { html, attrs, image } = vitepress?.markdown ?? {}
+  // Without HTML in Markdown, a <picture> would be shown as text.
+  if (vitepress && html !== false) {
+    tools.push({
+      kind: 'vitepress',
+      settings: { attributes: attrs !== false, lazy: Boolean(image && image.lazyLoad) },
+    })
+  }
+  const has = (name: string) => config.plugins.some((plugin) => plugin.name === name)
+  if (has('unplugin-vue-markdown')) {
+    tools.push({ kind: 'vue', name: 'unplugin-vue-markdown', extensions: ['.md'] })
+  }
+  if (has('mdsvex')) {
+    // Other plugins can read Markdown files too. These are the ones that become components.
+    const svelte = config.plugins.find((plugin) => plugin.api?.options?.extensions)
+    const extensions: string[] = svelte?.api.options.extensions ?? []
+    tools.push({
+      kind: 'svelte',
+      name: 'mdsvex',
+      extensions: extensions.filter((name) => name !== '.svelte'),
+    })
+  }
+  return tools
+}
+
+/** Finds the line of an image in a file, when a transform only gets what a tool made from it. */
+const lineFinder = (file: string): NonNullable<Context['lineOf']> => {
+  let source: string | undefined
+  return (url) => {
+    try {
+      source ??= readFileSync(file, 'utf8')
+    } catch {
+      source = ''
+    }
+    return lineAt(source, Math.max(0, source.indexOf(url)))
+  }
+}
+
 /** Reports the images that a file uses, because it only refers to their new versions. */
 const watching = (context: Context, watch: (file: string) => void): Context => ({
   ...context,
@@ -127,6 +185,25 @@ export function squeezeImages(options: ImageOptions = {}): Plugin[] {
     const { markup: inMarkup, css: inCss } = context.formats
     if ([...inMarkup.formats, ...inCss.formats].includes('jxl')) checkJxl()
   }
+
+  /** What a transform needs to find images for one file. */
+  const jobFor = (hook: Rolldown.TransformPluginContext, id: string) => {
+    const resolveId = async (url: string): Promise<string | undefined> => (await hook.resolve(url, id))?.id
+    const resolve = {
+      url: resolveId,
+      async import(specifier: string): Promise<string | undefined> {
+        const [name = '', query] = specifier.split('?')
+        if (!IMAGE_FILE.test(name) || (query && query !== 'url')) return undefined
+        const target = (await resolveId(name))?.split('?')[0]
+        return target && existsSync(target) ? target : undefined
+      },
+    }
+    const file = id.split('?')[0]!
+    context.shown.delete(file)
+    return { file, resolve, watched: watching(context, (image) => hook.addWatchFile(image)) }
+  }
+  const resultOf = (output: MagicString | undefined, id: string) =>
+    output && { code: output.toString(), map: output.generateMap({ hires: 'boundary', source: id }) }
 
   const markup: Plugin = {
     name: `${NAME}:markup`,
@@ -191,21 +268,8 @@ export function squeezeImages(options: ImageOptions = {}): Plugin[] {
         code: /<img\b/,
       },
       async handler(code, id) {
-        const file = id.split('?')[0]!
+        const { file, resolve, watched } = jobFor(this, id)
         const kind = path.extname(file).slice(1)
-        const resolveId = async (url: string): Promise<string | undefined> =>
-          (await this.resolve(url, id))?.id
-        const resolve = {
-          url: resolveId,
-          async import(specifier: string): Promise<string | undefined> {
-            const [name = '', query] = specifier.split('?')
-            if (!IMAGE_FILE.test(name) || (query && query !== 'url')) return undefined
-            const target = (await resolveId(name))?.split('?')[0]
-            return target && existsSync(target) ? target : undefined
-          },
-        }
-        const watched = watching(context, (image) => this.addWatchFile(image))
-        context.shown.delete(file)
         let output
         if (kind === 'vue') {
           if (resolved.vue)
@@ -215,9 +279,66 @@ export function squeezeImages(options: ImageOptions = {}): Plugin[] {
             output = await transformSvelte(watched, code, file, await compiler('svelte/compiler'), resolve)
           }
         } else if (resolved.jsx) output = await transformJsx(watched, code, file, resolve)
-        return (
-          output && { code: output.toString(), map: output.generateMap({ hires: 'boundary', source: id }) }
+        return resultOf(output, id)
+      },
+    },
+  }
+
+  let tools: MarkdownTool[] = []
+  const markdown: Plugin = {
+    name: `${NAME}:markdown`,
+    // Without `order`, because tools that create a component have to run first.
+    enforce: 'pre',
+    configResolved(config) {
+      tools = resolved.markdown ? findMarkdownTools(config) : []
+      const names = config.plugins.map((plugin) => plugin.name)
+      for (const tool of tools) {
+        if (tool.kind === 'vitepress' || names.indexOf(tool.name) < config.plugins.indexOf(markdown)) continue
+        context.report.warn(
+          `Images in Markdown files stay as they are, because ${tool.name} runs later. ` +
+            'Move squeezeImages() behind it in "plugins".',
         )
+      }
+    },
+    transform: {
+      filter: {
+        id: { include: /\.\w+(?:\?(?:t|v)=[^&]*)?$/, exclude: /\/node_modules\// },
+        code: /<img\b|!\[/,
+      },
+      async handler(code, id) {
+        const extension = path.extname(id.split('?')[0]!)
+        for (const tool of tools) {
+          const extensions = tool.kind === 'vitepress' ? ['.md'] : tool.extensions
+          if (!extensions.includes(extension)) continue
+          const { file, resolve, watched } = jobFor(this, id)
+          let output
+          if (tool.kind === 'vitepress') {
+            const vue = await compiler<typeof VueCompiler>('vue/compiler-sfc')
+            output = await transformMarkdown(watched, code, file, vue, resolve, tool.settings)
+          } else {
+            const created = { ...watched, lineOf: lineFinder(file) }
+            output =
+              tool.kind === 'vue'
+                ? await transformVue(created, code, file, await compiler('vue/compiler-sfc'), resolve)
+                : await transformSvelte(created, code, file, await compiler('svelte/compiler'), resolve)
+          }
+          return resultOf(output, id)
+        }
+        return undefined
+      },
+    },
+  }
+
+  const mdx: Plugin = {
+    name: `${NAME}:mdx`,
+    // The MDX plugin can be anywhere in the config.
+    enforce: 'post',
+    transform: {
+      filter: { id: { include: /\.mdx?(?:\?|$)/, exclude: /\/node_modules\// }, code: COMPILED_MDX },
+      async handler(code, id) {
+        if (!resolved.markdown) return undefined
+        const { file, resolve, watched } = jobFor(this, id)
+        return resultOf(await transformMdx({ ...watched, lineOf: lineFinder(file) }, code, file, resolve), id)
       },
     },
   }
@@ -314,7 +435,7 @@ export function squeezeImages(options: ImageOptions = {}): Plugin[] {
     },
   }
 
-  return [markup, css, output, inPublic]
+  return [markup, markdown, mdx, css, output, inPublic]
 }
 
 export default squeezeImages

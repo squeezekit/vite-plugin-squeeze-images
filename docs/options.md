@@ -82,6 +82,13 @@ Process templates in `.vue` files.
 
 Process markup in `.svelte` files.
 
+### `markdown`
+
+**Type:** `boolean`\
+**Default:** `true`
+
+Process Markdown and MDX files. Works with [VitePress, `unplugin-vue-markdown`, mdsvex and `@mdx-js/rollup`](https://github.com/squeezekit/vite-plugin-squeeze-images/blob/main/docs/frameworks.md#markdown-and-mdx).
+
 ### `css`
 
 **Type:** `boolean`\

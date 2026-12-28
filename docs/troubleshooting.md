@@ -40,6 +40,7 @@ The HTML points to files that do not exist (404), and the report of the server b
 | `SVG files need the "svg" option`                 | Install SVGO and turn on [`svg`](options.md#svg).                                             |
 | `animated image`                                  | Nothing. Animated AVIF files stay as they are, and so do animations next to still images.     |
 | `a GIF that does not say where it is transparent` | Nothing. A new file would show a color in these places.                                       |
+| `an image in a heading, …`                        | Write an `<img>`, or leave it. VitePress makes the link to the heading from this text.        |
 | `smaller than minSize`                            | Lower [`minSize`](options.md#minsize) if you really want this.                                |
 | `has a query that another plugin may handle`      | Remove the query, for example `?w=400`, if no other plugin needs it.                          |
 | `existing srcset, and "existing" is "skip"`       | Change the [`existing`](options.md#existing) option.                                          |
@@ -53,6 +54,8 @@ For favicons:
 | `an icon with a media attribute that is not a color scheme` | Nothing, or use `(prefers-color-scheme: light)` and `(prefers-color-scheme: dark)`. |
 | `there is only an icon for dark mode`                       | Add [an icon for light mode](favicon.md#icons-for-dark-mode).                       |
 | `the manifest already has icons`                            | Nothing, or remove `icons` from the manifest to get new ones.                       |
+
+When all images in Markdown files are missing in the report, the plugin may be [in the wrong place](frameworks.md#markdown-and-mdx) in `plugins`.
 
 An image that does not appear in the report at all is not in a file type the plugin reads. See [the overview](frameworks.md).
 

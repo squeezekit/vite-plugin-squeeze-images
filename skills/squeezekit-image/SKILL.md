@@ -5,7 +5,7 @@ description: Set up, configure and debug @squeezekit/vite-plugin-squeeze-images,
 
 # SqueezeKit image plugin
 
-`@squeezekit/vite-plugin-squeeze-images` finds the images in HTML, JSX/TSX, Vue, Svelte and CSS during `vite build`. It writes AVIF and WebP files in several widths, and replaces each `<img>` with a `<picture>`. JPEG and PNG are only created when the browsers in `build.target` need them. The source code keeps its plain `<img>` tags.
+`@squeezekit/vite-plugin-squeeze-images` finds the images in HTML, JSX/TSX, Vue, Svelte, Markdown, MDX and CSS during `vite build`. It writes AVIF and WebP files in several widths, and replaces each `<img>` with a `<picture>`. JPEG and PNG are only created when the browsers in `build.target` need them. The source code keeps its plain `<img>` tags.
 
 ## Set it up
 
@@ -36,6 +36,7 @@ Start without options. The defaults suit most sites.
 - In JSX, put spreads before `src`: `<img {...props} src={hero} />`.
 - Add a `sizes` attribute when an image does not fill the screen. This often saves more than any option: `sizes="(min-width: 800px) 50vw, 100vw"`.
 - Put the original PNG or JPEG into the project. WebP and AVIF files work too, but converting them again loses quality, and the build warns about it. Never convert images by hand first.
+- In Markdown and MDX, write `![alt](./hero.jpg)`. This works with VitePress 2, `@mdx-js/rollup`, mdsvex and `unplugin-vue-markdown`. For the last two, put `squeezeImages()` behind their plugin. Astro is not supported, use its `<Picture>` component.
 - Do not write `<picture>`, `srcset` or AVIF imports by hand for new images.
 
 ## Improve an existing `srcset`

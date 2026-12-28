@@ -46,6 +46,11 @@ export interface Context {
    * `build.assetsInlineLimit` and `build.lib`. `shipped` is the file that replaces `source`.
    */
   inlines(source: string, shipped?: string): Promise<boolean>
+  /**
+   * Finds the line of an image in the file of the author, for code that another plugin
+   * created from it. Unset when a transform gets the code of the author.
+   */
+  lineOf?: (url: string) => number | undefined
   /** Applies the `onError` option to an error at a position in a file. */
   fail(error: unknown, id: string, line: number): void
 }

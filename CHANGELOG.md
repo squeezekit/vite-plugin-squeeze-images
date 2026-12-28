@@ -4,6 +4,7 @@ This project follows [Semantic Versioning](https://semver.org).
 
 ## Unreleased
 
+- **Changed:** Images in [Markdown and MDX files](docs/frameworks.md#markdown-and-mdx) become a `<picture>` too, with VitePress 2, `@mdx-js/rollup`, mdsvex and `unplugin-vue-markdown`. The new option [`markdown: false`](docs/options.md#markdown) leaves these files alone
 - `<link rel="preload" as="image">` in HTML files loads the new file. Before, browsers loaded your original in addition to the new one. It works for images in HTML, in components and in [CSS backgrounds](docs/recipes.md#load-the-most-important-image-first)
 - **Changed:** PNG, JPEG and WebP files in `public/` get smaller under their own name, also when only your scripts know them. By default, no pixel changes. The new option [`public`](docs/options.md#public) can compress them more, or leave them as they are
 - **Changed:** Animated PNG files become animated WebP, like animated GIFs. Animated WebP files get smaller sizes for small screens, and lose no quality at their full size. Before, both stayed as they were. Use `exclude` for files that should stay

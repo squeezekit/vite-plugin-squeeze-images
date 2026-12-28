@@ -195,6 +195,12 @@ export interface ImageOptions {
    */
   svelte?: boolean
   /**
+   * Process Markdown and MDX files. Works with VitePress, `unplugin-vue-markdown`,
+   * mdsvex and `@mdx-js/rollup`.
+   * @default true
+   */
+  markdown?: boolean
+  /**
    * Add AVIF/WebP `image-set()` versions of `background` and
    * `background-image` declarations.
    * @default true
@@ -307,6 +313,7 @@ export const defaultOptions = {
   jsx: true,
   vue: true,
   svelte: true,
+  markdown: true,
   css: true,
   svg: false,
   favicon: { sizes: [16, 32, 48, 192], background: '#ffffff', padding: 0.1 },
@@ -500,7 +507,7 @@ export function resolveOptions(
   oneOf('onError', ['fail', 'warn'])
   oneOf('report', ['summary', 'verbose', false])
 
-  const flags = ['dimensions', 'html', 'jsx', 'vue', 'svelte', 'css'] as const
+  const flags = ['dimensions', 'html', 'jsx', 'vue', 'svelte', 'markdown', 'css'] as const
   for (const key of [...flags, 'app', 'svg', 'dropLarger', 'refreshCache', 'sourceWarning'] as const) {
     if (typeof merged[key] !== 'boolean') {
       throw new OptionError(`"${key}" must be true or false, got ${show(merged[key])}.`)

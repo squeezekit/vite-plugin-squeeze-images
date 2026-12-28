@@ -565,7 +565,8 @@ export function explain(
 export async function rewriteImage(job: Job, markup: ImageMarkup): Promise<void> {
   const { context, code, id, output } = job
   const { img, picture } = markup
-  const line = lineAt(code, img.start)
+  const label = find(img, 'src')?.value ?? find(img, 'srcset')?.value ?? '<img>'
+  const line = context.lineOf?.(label) ?? lineAt(code, img.start)
   const tags = picture ? [img, picture.tag, ...picture.sources] : [img]
   const own = tags.flatMap((tag) => tag.attributes).filter((attribute) => attribute.name.startsWith(PREFIX))
   let edits: Edit[] = []
@@ -582,7 +583,6 @@ export async function rewriteImage(job: Job, markup: ImageMarkup): Promise<void>
     const shown = result.shown.map((image) => ({ ...image, start: img.start, lazy }))
     if (shown.length > 0) context.shown.set(id, [...(context.shown.get(id) ?? []), ...shown])
   } catch (error) {
-    const label = find(img, 'src')?.value ?? find(img, 'srcset')?.value ?? '<img>'
     skipped = explain(context, error, id, line, label)
   }
   // A later instance of the plugin still needs the attributes of images that this one skips.

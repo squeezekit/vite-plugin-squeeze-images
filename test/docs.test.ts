@@ -75,7 +75,9 @@ it('the option table in the README shows the real defaults', () => {
 it('links lead to files and headings that exist', () => {
   const broken: string[] = []
   for (const [file, text] of texts) {
-    for (const [, link] of withoutCode(text).matchAll(/\]\(([^)\s]+)\)/g)) {
+    // Images in examples of Markdown are no links.
+    const prose = withoutCode(text).replace(/`[^`\n]*`/g, '')
+    for (const [, link] of prose.matchAll(/\]\(([^)\s]+)\)/g)) {
       if (/^https?:/.test(link!)) continue
       const [target, anchor] = link!.split('#')
       const resolved = target ? path.posix.join(path.posix.dirname(file), target) : file
