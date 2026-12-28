@@ -116,7 +116,7 @@ The plugin draws each file before and after. If they do not look the same, it ke
 **Type:** `boolean | { sizes?: number[]; background?: string; padding?: number }`\
 **Default:** `{ sizes: [16, 32, 48, 192], background: '#ffffff', padding: 0.1 }`
 
-Create the icons that browsers, phones and tablets need from the `<link rel="icon">` in your HTML files. Icons you already have are kept. `false` leaves all icons alone.
+Create the icons that browsers, phones and tablets need from the `<link rel="icon">` in your HTML files and components. Icons you already have are kept. `false` leaves all icons alone.
 
 - `sizes` are the sizes for browsers, in pixels. Those up to 48 go into one `favicon.ico`, larger ones become PNG files. Icons are never upscaled.
 - `background` is the color behind transparent icons on home screens.

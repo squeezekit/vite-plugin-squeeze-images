@@ -23,7 +23,7 @@ In the Markdown files of VitePress, write them in braces: `![Thumbnail](./thumb.
 
 Values have to be constants. `data-srcset-widths={widths}` in JSX is an error, because the plugin reads your code without running it.
 
-`data-srcset-ignore` also works on a `<link rel="icon">` in HTML, and then leaves [all icons of that page](favicon.md) alone. On a `<link rel="preload" as="image">`, it leaves [this link](recipes.md#load-the-most-important-image-first) alone.
+`data-srcset-ignore` also works on a `<link rel="icon">`, and then leaves [all icons of that page](favicon.md) alone. On a `<link rel="preload" as="image">`, it leaves [this link](recipes.md#load-the-most-important-image-first) alone.
 
 ## Editor completion
 

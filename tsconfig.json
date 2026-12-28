@@ -17,5 +17,5 @@
     "skipLibCheck": true
   },
   "include": ["src", "test", "types", "*.ts"],
-  "exclude": ["test/.tmp"]
+  "exclude": ["test/.tmp", "test/frameworks/.tmp", "test/frameworks/apps", "test/frameworks/node_modules"]
 }

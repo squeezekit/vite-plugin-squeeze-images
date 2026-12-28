@@ -8,6 +8,7 @@
 npm install
 npm test                             # all tests
 npx vp test run test/html.test.ts    # one file
+npm run test:frameworks              # real projects with SvelteKit, React Router and Nuxt
 npm run check                        # formatting, lint and types
 npm run fix                          # fix formatting and lint
 npm run build                        # dist/, with tsdown
@@ -19,31 +20,31 @@ Run `npm run check` and `npm test` before you say that something is done.
 
 ## Code
 
-| File                | Task                                                                                   |
-| ------------------- | -------------------------------------------------------------------------------------- |
-| `src/index.ts`      | Entry. Returns six Vite plugins: markup, Markdown, MDX, CSS marking, output, `public/` |
-| `src/options.ts`    | Option types with their editor documentation, defaults, validation, environment        |
-| `src/context.ts`    | What the transforms share in one build                                                 |
-| `src/resolve.ts`    | Which image files the core looks for                                                   |
-| `src/srcset.ts`     | Reads `srcset` values                                                                  |
-| `src/picture.ts`    | Decides on formats, widths and `sizes`                                                 |
-| `src/targets.ts`    | Which formats the target browsers need                                                 |
-| `src/encoder.ts`    | sharp, and the names of files in the cache                                             |
-| `src/svg.ts`        | Makes SVG files smaller with SVGO from the user's project                              |
-| `src/search.ts`     | Raises the quality until details stay, and the search with `effort: 'paranoid'`        |
-| `src/similarity.ts` | Measures how similar two images look                                                   |
-| `src/rewrite.ts`    | Edits an `<img>` or `<picture>`, the same for all file types                           |
-| `src/favicon.ts`    | Completes the icon links of an HTML file and web app manifests                         |
-| `src/apng.ts`       | Reads the pictures of animated PNG files                                               |
-| `src/gif.ts`        | Finds GIF files that sharp shows in another way than browsers                          |
-| `src/public.ts`     | Makes images in `public/` smaller under their own name                                 |
-| `src/clean.ts`      | Makes a file smaller without a change to any pixel                                     |
-| `src/preload.ts`    | Lets `<link rel="preload" as="image">` load what the image loads                       |
-| `src/icons.ts`      | Draws icons with sharp and packs ICO files                                             |
-| `src/transforms/`   | One file per file type. Finds images and describes the syntax as a `Dialect`           |
-| `src/standalone.ts` | Replaces what Vite does when Rolldown or Rollup runs the plugin alone                  |
-| `src/report.ts`     | What is printed after a build                                                          |
-| `types/`            | Completion for `data-srcset-*` attributes, published as it is                          |
+| File                | Task                                                                                                |
+| ------------------- | --------------------------------------------------------------------------------------------------- |
+| `src/index.ts`      | Entry. Returns seven Vite plugins: markup, Markdown, MDX, SvelteKit, CSS marking, output, `public/` |
+| `src/options.ts`    | Option types with their editor documentation, defaults, validation, environment                     |
+| `src/context.ts`    | What the transforms share in one build                                                              |
+| `src/resolve.ts`    | Which image files the core looks for                                                                |
+| `src/srcset.ts`     | Reads `srcset` values                                                                               |
+| `src/picture.ts`    | Decides on formats, widths and `sizes`                                                              |
+| `src/targets.ts`    | Which formats the target browsers need                                                              |
+| `src/encoder.ts`    | sharp, and the names of files in the cache                                                          |
+| `src/svg.ts`        | Makes SVG files smaller with SVGO from the user's project                                           |
+| `src/search.ts`     | Raises the quality until details stay, and the search with `effort: 'paranoid'`                     |
+| `src/similarity.ts` | Measures how similar two images look                                                                |
+| `src/rewrite.ts`    | Edits an `<img>` or `<picture>`, the same for all file types                                        |
+| `src/favicon.ts`    | Completes the icon links of an HTML file and web app manifests                                      |
+| `src/apng.ts`       | Reads the pictures of animated PNG files                                                            |
+| `src/gif.ts`        | Finds GIF files that sharp shows in another way than browsers                                       |
+| `src/public.ts`     | Makes images in `public/` smaller under their own name                                              |
+| `src/clean.ts`      | Makes a file smaller without a change to any pixel                                                  |
+| `src/preload.ts`    | Lets `<link rel="preload" as="image">` load what the image loads                                    |
+| `src/icons.ts`      | Draws icons with sharp and packs ICO files                                                          |
+| `src/transforms/`   | One file per file type. Finds images and describes the syntax as a `Dialect`                        |
+| `src/standalone.ts` | Replaces what Vite does when Rolldown or Rollup runs the plugin alone                               |
+| `src/report.ts`     | What is printed after a build                                                                       |
+| `types/`            | Completion for `data-srcset-*` attributes, published as it is                                       |
 
 `@squeezekit/core` contains what all SqueezeKit plugins share: the cache, finding files, reading CSS, checks of options and the report. Its code is in [squeezekit/core](https://github.com/squeezekit/core). To try a change there, run `npm run build` in it and `npm install --no-save ../core` here.
 
@@ -75,6 +76,11 @@ Run `npm run check` and `npm test` before you say that something is done.
 - Chromium leaves out icon links with `media` that does not fit, and then takes the last one with the best size. Firefox and WebKit do not look at `media`. So with dark mode, every created icon needs its `media`, and the light ones come last.
 - `favicon.ico` is written twice: with a hash for the link, and as `/favicon.ico` for programs that do not read the HTML.
 - A preload link needs the same candidates, `sizes` and type as the first `<source>`, or browsers load two files. Every way to change an image has to say in `shown` what browsers load first.
+- `test/frameworks` has its own `package.json`, so that `npm install` stays fast. CI runs these tests in a separate job. Run them when you change `src/index.ts` or `src/favicon.ts`.
+- SvelteKit reads `app.html` without Vite, and writes it into a script. `src/transforms/sveltekit.ts` makes HTML from that and back. The script is in `.svelte-kit/generated`, and a new version of SvelteKit can change it.
+- Icons in components have no `index.html`, so `Dialect` writes them. In lists of objects, commas separate links and attributes.
+- Chromium only prefers an SVG icon when its URL ends with `.svg`. So icons in components never become a part of the script, although Vite does that with small files.
+- Nuxt gives Vite no `publicDir`, resolves the config twice, and writes a `prefetch` link for each file in the metadata of a chunk. `withPublicDir()` and `stopPrefetching()` of the core solve that.
 - The plugin can be used twice in one config. An instance must not process files that another one created, or remove its CSS markers and `data-srcset-*` attributes.
 - More effort does not always give smaller files. AVIF 6 is often larger than 4 when both look the same. Compare files with the same `similarity()`, not with the same quality number, before you change `EFFORTS`.
 - The bytes of an AVIF depend on the number of threads. `THREADS` in `src/encoder.ts` keeps them the same on every computer. Changing it changes the file names of all users.

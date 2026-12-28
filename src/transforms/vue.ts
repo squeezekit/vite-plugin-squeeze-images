@@ -2,9 +2,13 @@ import path from 'node:path'
 import MagicString from 'magic-string'
 import type * as Compiler from 'vue/compiler-sfc'
 import type { Context } from '../context.ts'
+import { rewriteIconGroups } from '../favicon.ts'
 import { resolveImage, type ResolveId } from '../resolve.ts'
 import { rewriteImage, type Attribute, type Dialect, type ImageMarkup, type Tag } from '../rewrite.ts'
+import { declaredNames } from './jsx.ts'
+import { linkObjects, objectDialect } from './links.ts'
 import {
+  Imports,
   escapeAttribute,
   importedImages,
   noImages,
@@ -37,16 +41,14 @@ export async function transformVue(
     sourceMap: false,
     sourceRoot: 'squeezekit',
   })
-  const root = descriptor.template?.ast as Node
-  if (errors.length > 0 || !root) return undefined
+  const root = descriptor.template?.ast as Node | undefined
+  if (errors.length > 0) return undefined
 
   const { scriptSetup } = descriptor
+  const script = scriptSetup ? parseScript(scriptSetup.content, scriptSetup.lang) : []
+  const scriptStart = scriptSetup?.loc.start.offset ?? 0
   const { files: images, statements: own } = scriptSetup
-    ? await importedImages(
-        parseScript(scriptSetup.content, scriptSetup.lang),
-        resolve.import,
-        scriptSetup.loc.start.offset,
-      )
+    ? await importedImages(script, resolve.import, scriptStart)
     : noImages
 
   const toTag = (node: Node, scope: string): Tag => {
@@ -107,8 +109,9 @@ export async function transformVue(
     }
     for (const child of node.children ?? []) visit(child, scope, picture)
   }
-  visit(root, '')
-  if (found.length === 0) return undefined
+  if (root) visit(root, '')
+  const links = script.flatMap((statement) => linkObjects(statement, scriptStart))
+  if (found.length + links.length === 0) return undefined
 
   const from = path.dirname(id)
   // In builds, Vue turns the code of a component into the id of its scoped styles, and that id
@@ -116,15 +119,26 @@ export async function transformVue(
   // writes URLs that Vite does not resolve again.
   const shorten = context.dev ? undefined : (file: string) => context.encoder.shortName(file)
   const dialect: Dialect = {
-    resolve: (url) => resolveImage({ url, from, config: context.config, resolveId: resolve.url }),
+    resolve: (url, only) => resolveImage({ url, from, config: context.config, resolveId: resolve.url, only }),
     attribute: (name, value) => `${name}="${escapeAttribute(value)}"`,
     files: (name, candidates) => `${name}="${relativeUrls(from, candidates, shorten)}"`,
     hoist: ({ name }) => HOISTED.test(name),
     close: ' />',
   }
   const output = new MagicString(code)
-  await Promise.all(found.map((markup) => rewriteImage({ context, dialect, code, id, output }, markup)))
+  const [names] = Imports.forElements([undefined], code)
+  const shadowed = links.length > 0 ? new Set(script.flatMap((node) => [...declaredNames(node)])) : new Set()
+  const tags = links.map((group) =>
+    group.map((link) => link.toTag(code, (name) => (shadowed.has(name) ? undefined : images.get(name)))),
+  )
+  const icons = { context, dialect: objectDialect(dialect, names!), code, id, output }
+  await Promise.all([
+    ...found.map((markup) => rewriteImage({ context, dialect, code, id, output }, markup)),
+    rewriteIconGroups({ ...icons, dialect: { ...icons.dialect, needsImports: true } }, tags),
+  ])
   if (!output.hasChanged()) return undefined
   removeUnusedImports(output, own)
+  const statements = names!.toString((candidate) => relativeUrls(from, [candidate], shorten))
+  if (statements) output.appendRight(scriptStart, `\n${statements}`)
   return output
 }

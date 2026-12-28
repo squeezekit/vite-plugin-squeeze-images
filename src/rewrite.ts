@@ -12,7 +12,7 @@ import {
   type Plan,
 } from './picture.ts'
 import type { Shown } from './preload.ts'
-import type { Resolution } from './resolve.ts'
+import type { ImageTypes, Resolution } from './resolve.ts'
 import { parseSrcset } from './srcset.ts'
 import { isSvg } from './svg.ts'
 import { singleFormat } from './targets.ts'
@@ -49,10 +49,10 @@ export interface ImageMarkup {
 
 /** How a file type writes attributes and refers to files. */
 export interface Dialect {
-  resolve(url: string): Promise<Resolution>
+  resolve(url: string, only?: ImageTypes): Promise<Resolution>
   attribute(name: string, value: string): string
   /** Attribute that points to generated files. */
-  files(name: 'src' | 'srcset', candidates: Candidate[]): string
+  files(name: 'src' | 'srcset' | 'href', candidates: Candidate[]): string
   /** Attributes that must move to the `<picture>`, such as `key` or `v-if`. */
   hoist(attribute: Attribute): boolean
   /** End of an element without children. */
@@ -62,6 +62,8 @@ export interface Dialect {
    * have to be imported even when they do not change.
    */
   needsImports?: boolean
+  /** Set when links are objects in a list, and not elements. */
+  objects?: boolean
 }
 
 export const PREFIX = 'data-srcset-'
@@ -161,14 +163,17 @@ async function readEntries(
     throw Object.assign(new Skip(resolution.skip), { url, missing: resolution.missing, attribute })
   }
   const plain = async (attribute: Attribute): Promise<string> => {
-    if (attribute.file) return attribute.file
+    if (attribute.file) {
+      if (/\.ico$/i.test(attribute.file)) throw new Skip('ICO files stay as they are')
+      return attribute.file
+    }
     if (attribute.value === undefined) throw new Skip(`${attribute.name} is only known at runtime`)
     if (!attribute.value.trim()) throw new Skip(`empty ${attribute.name}`)
     return locate(attribute, attribute.value.trim())
   }
 
   if (!srcset) return { entries: [{ file: await plain(src!) }], kind: 'src' }
-  if (srcset.file) return { entries: [{ file: srcset.file }], kind: 'srcset' }
+  if (srcset.file) return { entries: [{ file: await plain(srcset) }], kind: 'srcset' }
   if (srcset.value === undefined) throw new Skip('srcset is only known at runtime')
   const parsed = parseSrcset(srcset.value)
   if (!parsed) throw new Skip('srcset is not valid')
@@ -575,6 +580,7 @@ export async function rewriteImage(job: Job, markup: ImageMarkup): Promise<void>
     if (tags.some((tag) => find(tag, 'vite-ignore'))) throw new Skip('vite-ignore')
     if (own.some((attribute) => attribute.name === `${PREFIX}ignore`)) throw new Skip('data-srcset-ignore')
     const overrides = readOverrides(img)
+    if (context.stays) throw new Skip(context.stays)
     const result = picture
       ? await rewritePicture(job, { img, picture }, overrides)
       : await rewriteImg(job, img, overrides)

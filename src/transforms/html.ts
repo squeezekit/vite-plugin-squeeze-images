@@ -3,6 +3,7 @@ import MagicString from 'magic-string'
 import { parse, type DefaultTreeAdapterTypes } from 'parse5'
 import type { Context } from '../context.ts'
 import { rewriteFavicon } from '../favicon.ts'
+import type { Candidate } from '../picture.ts'
 import { isImagePreload, rewritePreloads } from '../preload.ts'
 import { resolveImage } from '../resolve.ts'
 import { rewriteImage, type Dialect, type ImageMarkup, type Tag } from '../rewrite.ts'
@@ -73,18 +74,34 @@ export function linksIn(html: string): Tag[] {
   return found.links
 }
 
-export async function transformHtml(context: Context, html: string, id: string): Promise<string> {
+/** How files are found and written. */
+export interface HtmlFiles extends Pick<Dialect, 'resolve'> {
+  /** The value of a `src` or `srcset`. */
+  urls(candidates: Candidate[]): string
+}
+
+/** `files` is for HTML that is a part of a script, where Vite does not see the URLs. */
+export async function transformHtml(
+  context: Context,
+  html: string,
+  id: string,
+  files?: HtmlFiles,
+): Promise<string> {
   const found: Found = { images: [], links: [] }
   collect(parseHtml(html), html, found)
   context.shown.delete(id)
   if (found.images.length + found.links.length === 0) return html
 
   const from = path.dirname(id)
+  const { resolve, urls }: HtmlFiles = files ?? {
+    resolve: (url, only) => resolveImage({ url, from, config: context.config, html: true, only }),
+    urls: (candidates) => relativeUrls(from, candidates),
+  }
   const attribute = (name: string, value: string): string => `${name}="${escapeAttribute(value)}"`
   const dialect: Dialect = {
-    resolve: (url) => resolveImage({ url, from, config: context.config, html: true }),
+    resolve,
     attribute,
-    files: (name, candidates) => `${name}="${relativeUrls(from, candidates)}"`,
+    files: (name, candidates) => `${name}="${urls(candidates)}"`,
     hoist: ({ name }) => name === 'slot',
     close: '>',
   }
@@ -98,6 +115,6 @@ export async function transformHtml(context: Context, html: string, id: string):
     ),
   ])
   // Links have to load what the images load, so the images come first.
-  await rewritePreloads(job, found.links.filter(isImagePreload))
+  await rewritePreloads(job, found.links.filter(isImagePreload), urls)
   return output.toString()
 }

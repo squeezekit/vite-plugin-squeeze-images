@@ -2,6 +2,7 @@ import path from 'node:path'
 import MagicString from 'magic-string'
 import type * as Compiler from 'svelte/compiler'
 import type { Context } from '../context.ts'
+import { rewriteIconGroups } from '../favicon.ts'
 import { resolveImage, type ResolveId } from '../resolve.ts'
 import { rewriteImage, type Attribute, type Dialect, type ImageMarkup, type Tag } from '../rewrite.ts'
 import { descriptor } from '../srcset.ts'
@@ -40,6 +41,7 @@ export async function transformSvelte(
   }
 
   const elements: { node: Node; picture: Node | undefined; scope: string }[] = []
+  const links: { group: Node[]; scope: string }[] = []
   const visit = (root: Node, picture: Node | undefined, scope: string): void =>
     walk(root, (node) => {
       if (node.type === 'EachBlock' || node.type === 'SnippetBlock' || node.type === 'AwaitBlock') {
@@ -50,6 +52,12 @@ export async function transformSvelte(
         for (const part of parts) visit(part, picture, `${scope} ${inner.join(' ')}`)
         return false
       }
+      if (node.type === 'Fragment') {
+        const group = node.nodes.filter(
+          (child: Node) => child.type === 'RegularElement' && child.name === 'link',
+        )
+        if (group.length > 0) links.push({ group, scope })
+      }
       if (node.type !== 'RegularElement') return
       if (node.name === 'img') elements.push({ node, picture, scope })
       if (node.name !== 'picture') return
@@ -57,7 +65,7 @@ export async function transformSvelte(
       return false
     })
   visit(ast.fragment, undefined, '')
-  if (elements.length === 0) return undefined
+  if (elements.length + links.length === 0) return undefined
 
   const { files: images, statements: own } = await importedImages(
     ast.instance?.content.body ?? [],
@@ -101,13 +109,14 @@ export async function transformSvelte(
     }
   }
 
-  const imports = Imports.forElements(elements, code)
+  // The last one is for the icons.
+  const imports = Imports.forElements([...elements, undefined], code)
   const from = path.dirname(id)
   const dialectFor = (names: Imports): Dialect => ({
-    resolve: (url) => resolveImage({ url, from, config: context.config, resolveId: resolve.url }),
+    resolve: (url, only) => resolveImage({ url, from, config: context.config, resolveId: resolve.url, only }),
     attribute: (name, value) => `${name}="${escapeAttribute(value).replace(/\{/g, '&#123;')}"`,
     files(name, candidates) {
-      if (name === 'src') return `src={${names.name(candidates[0]!)}}`
+      if (name !== 'srcset') return `${name}={${names.name(candidates[0]!)}}`
       const list = candidates.map((candidate) => `{${names.name(candidate)}}${descriptor(candidate)}`)
       return `srcset="${list.join(', ')}"`
     },
@@ -117,8 +126,13 @@ export async function transformSvelte(
   })
 
   const output = new MagicString(code)
-  await Promise.all(
-    elements.map(({ node, picture, scope }, index) => {
+  const icons = rewriteIconGroups(
+    { context, dialect: dialectFor(imports.at(-1)!), code, id, output },
+    links.map(({ group, scope }) => group.map((link) => toTag(link, scope))),
+  )
+  await Promise.all([
+    icons,
+    ...elements.map(({ node, picture, scope }, index) => {
       const markup: ImageMarkup = { img: toTag(node, scope) }
       if (picture) {
         const children = picture.fragment.nodes.filter(
@@ -134,7 +148,7 @@ export async function transformSvelte(
       const dialect = dialectFor(imports[index]!)
       return rewriteImage({ context, dialect, code, id, output }, markup)
     }),
-  )
+  ])
   if (!output.hasChanged()) return undefined
   removeUnusedImports(output, own)
 

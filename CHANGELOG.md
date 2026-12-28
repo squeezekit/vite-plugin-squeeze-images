@@ -9,6 +9,10 @@ This project follows [Semantic Versioning](https://semver.org).
 - **Changed:** PNG, JPEG and WebP files in `public/` get smaller under their own name, also when only your scripts know them. By default, no pixel changes. The new option [`public`](docs/options.md#public) can compress them more, or leave them as they are
 - **Changed:** Animated PNG files become animated WebP, like animated GIFs. Animated WebP files get smaller sizes for small screens, and lose no quality at their full size. Before, both stayed as they were. Use `exclude` for files that should stay
 - Creates [favicons for dark mode](docs/favicon.md#icons-for-dark-mode), when an icon link has `media="(prefers-color-scheme: dark)"`. Before, all icons of such a page stayed as they were
+- **Changed:** Completes [icons in components](docs/favicon.md#icons-in-components-and-frameworks) too: in `<svelte:head>`, in JSX, in `links` of React Router and in `useHead()` of Nuxt. Before, only links in HTML files worked
+- Processes images and icons in [`app.html` of SvelteKit](docs/frameworks.md#sveltekit-and-react-router). SvelteKit does not warn about the plugin any more
+- Works with [Nuxt](docs/frameworks.md#nuxt). Before, Nuxt let browsers load all sizes of all images on a page, although they only need one of each. Images in `public/` were not found
+- Leaves images from `public/` alone in components that only run on the server, when the build of the server writes no images. Before, the page pointed to files that did not exist
 - Leaves GIF files alone that are transparent in browsers without saying so in the file. Before, the new files showed black or another color in these places
 - There is no warning "Image not found" any more for a relative URL that leads to a file in `public/` at runtime
 - `vite-ignore` or `data-srcset-ignore` on a preload link does not turn off [favicons](docs/favicon.md) any more

@@ -214,8 +214,8 @@ export interface ImageOptions {
   svg?: boolean
   /**
    * Create the icons that browsers, phones and tablets need from the
-   * `<link rel="icon">` in HTML files. Icons you already have are kept. `false`
-   * leaves all icons alone.
+   * `<link rel="icon">` in HTML files and components. Icons you already have are
+   * kept. `false` leaves all icons alone.
    * @default { sizes: [16, 32, 48, 192], background: '#ffffff', padding: 0.1 }
    * @example { background: '#1d5fc4', padding: 0 }
    */

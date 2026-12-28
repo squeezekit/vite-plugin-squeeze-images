@@ -30,7 +30,7 @@ export function relativeUrls(
 
 /** Collects `import` statements for the generated files of one element. */
 export class Imports {
-  readonly #names = new Map<string, string>()
+  readonly #names = new Map<string, { name: string; candidate: Candidate }>()
   readonly #prefix: string
 
   private constructor(prefix: string) {
@@ -49,20 +49,46 @@ export class Imports {
 
   name(candidate: Candidate): string {
     const url = normalizePath(candidate.file) + query(candidate)
-    let name = this.#names.get(url)
-    if (!name) {
-      name = `${this.#prefix}${this.#names.size}`
-      this.#names.set(url, name)
-    }
+    const known = this.#names.get(url)
+    if (known) return known.name
+    const name = `${this.#prefix}${this.#names.size}`
+    this.#names.set(url, { name, candidate })
     return name
   }
 
-  toString(): string {
-    return [...this.#names].map(([url, name]) => `import ${name} from ${JSON.stringify(url)};\n`).join('')
+  /** `write` can use another URL than the path of the file. */
+  toString(write?: (candidate: Candidate) => string): string {
+    return [...this.#names]
+      .map(([url, { name, candidate }]) => {
+        const { file, bytes, inline } = candidate
+        const used = write?.({ file, bytes, ...(inline ? { inline } : {}) }) ?? url
+        return `import ${name} from ${JSON.stringify(used)};\n`
+      })
+      .join('')
   }
 }
 
 export { walk, type Node }
+
+export function unwrap(node: Node): Node {
+  while (
+    node &&
+    /^(?:ParenthesizedExpression|TSAsExpression|TSNonNullExpression|TSSatisfiesExpression)$/.test(node.type)
+  ) {
+    node = node.expression
+  }
+  return node
+}
+
+/** The value of an expression that is always the same. */
+export function constant(value: Node): string | undefined {
+  // An attribute without a value, like `hidden`.
+  if (value === null) return ''
+  const node = unwrap(value.type === 'JSXExpressionContainer' ? value.expression : value)
+  if (node.type === 'Literal' && /^(?:string|number)$/.test(typeof node.value)) return String(node.value)
+  if (node.type === 'TemplateLiteral' && node.expressions.length === 0) return node.quasis[0].value.cooked
+  return undefined
+}
 
 /** Resolves an import of an image to its file, or `undefined` when it is something else. */
 export type ResolveImport = (specifier: string) => Promise<string | undefined>

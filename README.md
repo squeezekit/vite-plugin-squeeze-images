@@ -15,7 +15,7 @@ _Part of [SqueezeKit](https://github.com/squeezekit), a family of Vite plugins t
 - **Markdown and MDX**, with [VitePress, mdsvex and others](docs/frameworks.md#markdown-and-mdx).
 - **No mushy photos.** Each file is compared with your image, and gets a better quality when details would be lost.
 - **Animations and SVG too.** Animated GIF, PNG and WebP files get much smaller and keep moving, and [SVGO](docs/options.md#svg) can shrink your SVGs.
-- **All favicons from one file.** Link to your SVG or PNG, and get the icons for browsers, iOS and Android. A second file for dark mode works too.
+- **All favicons from one file.** Link to your SVG or PNG, and get the icons for browsers, iOS and Android. A second file for dark mode works too. It works in HTML files, in components and in SvelteKit, React Router and Nuxt.
 - **Mobile apps.** With [`app: true`](docs/options.md#app), each image is one small file in your Capacitor app.
 - **Works hard once.** Builds look for the smallest files, dev is quick, and a cache makes sure that no image is encoded twice.
 - **Fully typed.** Your editor completes every option and explains it.
@@ -167,9 +167,7 @@ Some of this is on the [roadmap](#roadmap).
 
 Ideas for the next versions. They have no dates yet, and the order can change. If you need one of them, or something else, please [open an issue](https://github.com/squeezekit/vite-plugin-squeeze-images/issues).
 
-- **HTML templates of frameworks**, such as `app.html` of SvelteKit, and icons in components.
 - **JPEG XL**, as soon as [sharp](https://sharp.pixelplumbing.com) can write it. The [`formats`](docs/options.md#formats) option is ready for it.
-- **Automatic tests with frameworks**, such as SvelteKit, React Router and Nuxt.
 
 ## Contributing
 

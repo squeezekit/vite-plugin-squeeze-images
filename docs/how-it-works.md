@@ -38,7 +38,7 @@ These files stay as they are:
 
 ## Favicons
 
-The plugin finds the icon links of an HTML file and draws the missing sizes from the best one. New links point to files in the cache, like those of images. Two things have no link in the HTML that Vite could follow, so the plugin adds them when Vite writes the output: the copy at `/favicon.ico`, and the icons in a web app manifest.
+The plugin finds the icon links of an HTML file or a component, and draws the missing sizes from the best one. New links point to files in the cache, like those of images. Two things have no link in the HTML that Vite could follow, so the plugin adds them when Vite writes the output: the copy at `/favicon.ico`, and the icons in a web app manifest.
 
 ## Vite's build settings
 

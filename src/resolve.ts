@@ -8,13 +8,13 @@ import {
 } from '@squeezekit/core'
 import { isPrepared } from './encoder.ts'
 
-export type { Resolution, ResolveId } from '@squeezekit/core'
+export type { FileTypes as ImageTypes, Resolution, ResolveId } from '@squeezekit/core'
 
 const IMAGES = { pattern: /\.(?:png|jpe?g|webp|avif|gif|svg)$/i, name: 'PNG, JPEG, WebP, AVIF, GIF or SVG' }
 
 export type ResolveRequest = Omit<Request, 'types' | 'isPlanned'> & {
   /** File types to accept instead of the usual ones, and how to describe them. */
-  only?: FileTypes
+  only?: FileTypes | undefined
 }
 
 /** Whether a relative URL leads to a file in `public/` when the page runs. */

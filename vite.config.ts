@@ -2,15 +2,15 @@ import { defineConfig } from 'vite-plus'
 
 export default defineConfig({
   test: {
-    include: ['test/**/*.test.ts'],
+    include: ['test/*.test.ts'],
     globalSetup: ['test/global-setup.ts'],
     testTimeout: 30_000,
   },
   lint: {
-    ignorePatterns: ['dist/**', 'playground/**', 'test/.tmp/**'],
+    ignorePatterns: ['dist/**', 'playground/**', 'test/.tmp/**', 'test/frameworks/{apps,.tmp}/**'],
   },
   fmt: {
-    ignorePatterns: ['dist/**', 'test/.tmp/**'],
+    ignorePatterns: ['dist/**', 'test/.tmp/**', 'test/frameworks/.tmp/**'],
     semi: false,
     singleQuote: true,
     printWidth: 110,

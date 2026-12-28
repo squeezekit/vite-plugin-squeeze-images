@@ -51,7 +51,7 @@ One `<link rel="icon" href="./src/logo.svg" />` in an HTML file is enough. The b
 - Existing icons are kept. If a site has an old set of generated icons, suggest removing all but the best source, including `public/favicon.ico` and `public/apple-touch-icon.png`. Ask before you delete them.
 - For dark mode, link to a second icon with `media="(prefers-color-scheme: dark)"`, and give the first one `media="(prefers-color-scheme: light)"`. Put the light one last, because Firefox and Safari do not look at `media`.
 - If the logo has transparent parts, set `favicon: { background: '#…' }` to a color that suits it. For a colored square with round corners, use its color and `padding: 0`.
-- Only links in HTML files are processed, not those in components or in `app.html` of SvelteKit.
+- In frameworks, write the link into a component: `<svelte:head>` in SvelteKit, `links` in React Router, `useHead()` in `app.vue` of Nuxt. Use an imported file or a path in `public/`. In `app.html` of SvelteKit, use `%sveltekit.assets%/logo.svg`. Links in config files such as `nuxt.config.ts` are not processed.
 
 ## Preload
 

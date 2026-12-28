@@ -16,6 +16,7 @@ import { chooseFormats, type FormatChoice } from './targets.ts'
 export interface Context {
   options: ResolvedOptions
   config: ResolvedConfig
+  cacheDir: string
   encoder: Encoder
   report: Report
   /** Identifies the settings of this plugin instance. Changes when the output could change. */
@@ -51,6 +52,10 @@ export interface Context {
    * created from it. Unset when a transform gets the code of the author.
    */
   lineOf?: (url: string) => number | undefined
+  /** Notes that a file has to be read again when this one changes. Only set while a file is transformed. */
+  watch?: (file: string) => void
+  /** Why nothing in a file can change. Only set while a file is transformed. */
+  stays?: string
   /** Applies the `onError` option to an error at a position in a file. */
   fail(error: unknown, id: string, line: number): void
 }
@@ -127,6 +132,7 @@ export function createContext(
   return {
     options,
     config,
+    cacheDir,
     encoder,
     report,
     id: id.slice(0, 8),

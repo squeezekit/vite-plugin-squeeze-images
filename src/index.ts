@@ -4,7 +4,14 @@ import { readFile } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { removeUnused, sourceFinder, textOf, updateMetadata } from '@squeezekit/core'
+import {
+  removeUnused,
+  sourceFinder,
+  stopPrefetching,
+  textOf,
+  updateMetadata,
+  withPublicDir,
+} from '@squeezekit/core'
 import type MagicString from 'magic-string'
 import { normalizePath, type Plugin, type ResolvedConfig, type Rolldown } from 'vite'
 import type * as VueCompiler from 'vue/compiler-sfc'
@@ -23,6 +30,7 @@ import { transformJsx } from './transforms/jsx.ts'
 import { transformMarkdown, type MarkdownSettings } from './transforms/markdown.ts'
 import { COMPILED_MDX, transformMdx } from './transforms/mdx.ts'
 import { transformSvelte } from './transforms/svelte.ts'
+import { SVELTEKIT_TEMPLATE, appTemplateOf, transformAppHtml } from './transforms/sveltekit.ts'
 import { transformVue } from './transforms/vue.ts'
 
 export type {
@@ -135,6 +143,7 @@ const lineFinder = (file: string): NonNullable<Context['lineOf']> => {
 /** Reports the images that a file uses, because it only refers to their new versions. */
 const watching = (context: Context, watch: (file: string) => void): Context => ({
   ...context,
+  watch,
   plan(request) {
     for (const { file } of request.entries) watch(file)
     return context.plan(request)
@@ -177,13 +186,26 @@ export function squeezeImages(options: ImageOptions = {}): Plugin[] {
     return loading
   }
 
+  /** `app.html` of SvelteKit. */
+  let template: string | undefined
   /** True when Rolldown or Rollup runs the plugin without Vite. */
   let standalone = false
   const start = async (config: ResolvedConfig, last: boolean): Promise<void> => {
     const svgo = resolved.svg ? await SvgOptimizer.load(config.root) : undefined
-    context = createContext(resolved, config, last, svgo)
+    context = createContext(resolved, withPublicDir(config), last, svgo)
     const { markup: inMarkup, css: inCss } = context.formats
     if ([...inMarkup.formats, ...inCss.formats].includes('jxl')) checkJxl()
+  }
+
+  /** The files that visitors download code from. Undefined until the build for browsers is done. */
+  let inBrowser: Set<string> | undefined
+  /**
+   * Whether only the server uses a file, and its build does not write images. New ones would be
+   * missing on the website.
+   */
+  const serverOnly = ({ environment }: Rolldown.TransformPluginContext, file: string): boolean => {
+    if (standalone || context.dev || environment.config.consumer !== 'server') return false
+    return !environment.config.build.emitAssets && inBrowser !== undefined && !inBrowser.has(file)
   }
 
   /** What a transform needs to find images for one file. */
@@ -193,14 +215,17 @@ export function squeezeImages(options: ImageOptions = {}): Plugin[] {
       url: resolveId,
       async import(specifier: string): Promise<string | undefined> {
         const [name = '', query] = specifier.split('?')
-        if (!IMAGE_FILE.test(name) || (query && query !== 'url')) return undefined
+        if (!/\.ico$/i.test(name) && !IMAGE_FILE.test(name)) return undefined
+        if (query && query !== 'url') return undefined
         const target = (await resolveId(name))?.split('?')[0]
         return target && existsSync(target) ? target : undefined
       },
     }
     const file = id.split('?')[0]!
     context.shown.delete(file)
-    return { file, resolve, watched: watching(context, (image) => hook.addWatchFile(image)) }
+    const watched = watching(context, (image) => hook.addWatchFile(image))
+    if (serverOnly(hook, file)) watched.stays = 'only the server uses this file, and it writes no images'
+    return { file, resolve, watched }
   }
   const resultOf = (output: MagicString | undefined, id: string) =>
     output && { code: output.toString(), map: output.generateMap({ hires: 'boundary', source: id }) }
@@ -209,6 +234,10 @@ export function squeezeImages(options: ImageOptions = {}): Plugin[] {
     name: `${NAME}:markup`,
     enforce: 'pre',
     async configResolved(config) {
+      template = appTemplateOf(config)
+      // SvelteKit never calls this hook, and warns about all plugins that have it. This comes
+      // before the first `await`, because SvelteKit looks at the plugins right after.
+      if (template) delete markup.transformIndexHtml
       const instances = config.plugins.filter((plugin) => plugin.name === markup.name)
       await start(config, instances.at(-1) === markup)
     },
@@ -228,7 +257,7 @@ export function squeezeImages(options: ImageOptions = {}): Plugin[] {
     },
     resolveId: {
       order: 'pre',
-      filter: { id: /\.(?:avif|webp|jpe?g|png|jxl|gif|svg)(?:\?(?:no-)?inline)?$/i },
+      filter: { id: /\.(?:avif|webp|jpe?g|png|jxl|gif|svg|ico)(?:\?(?:no-)?inline)?$/i },
       handler(id, importer) {
         const cached = context.encoder.locate(id)
         if (cached) return normalizePath(cached) + (/\?.*$/.exec(id)?.[0] ?? '')
@@ -265,7 +294,7 @@ export function squeezeImages(options: ImageOptions = {}): Plugin[] {
       filter: {
         // Queries other than Vite's own cache busters mean this is only a part of the file.
         id: { include: /\.(?:[jt]sx|vue|svelte)(?:\?(?:t|v)=[^&]*)?$/, exclude: /\/node_modules\// },
-        code: /<img\b/,
+        code: /<img\b|["'\s]icon["']/,
       },
       async handler(code, id) {
         const { file, resolve, watched } = jobFor(this, id)
@@ -343,6 +372,19 @@ export function squeezeImages(options: ImageOptions = {}): Plugin[] {
     },
   }
 
+  const sveltekit: Plugin = {
+    name: `${NAME}:sveltekit`,
+    transform: {
+      order: 'pre',
+      filter: { id: /\/generated\/(?:build|dev)\/[^/]+\.js(?:\?|$)/, code: SVELTEKIT_TEMPLATE },
+      async handler(code, id) {
+        if (!resolved.html || !template) return undefined
+        const { watched } = jobFor(this, template)
+        return resultOf(await transformAppHtml(watched, code, template), id)
+      },
+    },
+  }
+
   const css: Plugin = {
     name: `${NAME}:css`,
     apply: 'build',
@@ -369,6 +411,7 @@ export function squeezeImages(options: ImageOptions = {}): Plugin[] {
     enforce: 'post',
     async generateBundle(_, bundle) {
       if (standalone || this.environment.config.consumer === 'server') return
+      inBrowser = new Set([...this.getModuleIds()].map((id) => id.split('?')[0]!))
       const emit = (name: string, source: string | Buffer): string =>
         this.getFileName(this.emitFile({ type: 'asset', name, source }))
       await writeIcons(context, {
@@ -397,6 +440,7 @@ export function squeezeImages(options: ImageOptions = {}): Plugin[] {
       const links = resolved.html ? { bundle, sourceOf, linksIn, inStyles: replaced } : undefined
       const unlinked = links ? finishPreloads(context, links) : []
       updateMetadata(bundle, replaced, this.environment.config.build)
+      stopPrefetching(bundle, context.config, context.cacheDir)
       if (resolved.app) removeUnused(bundle, [...replaced.keys(), ...unlinked])
     },
     writeBundle() {
@@ -435,7 +479,7 @@ export function squeezeImages(options: ImageOptions = {}): Plugin[] {
     },
   }
 
-  return [markup, markdown, mdx, css, output, inPublic]
+  return [markup, markdown, mdx, sveltekit, css, output, inPublic]
 }
 
 export default squeezeImages

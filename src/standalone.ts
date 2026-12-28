@@ -21,7 +21,7 @@ export async function defaultConfig(): Promise<ResolvedConfig> {
   }
 }
 
-const GENERATED = /^(.+\.(?:png|jpe?g|webp|avif|gif|svg|jxl))\?(no-inline|inline)$/i
+const GENERATED = /^(.+\.(?:png|jpe?g|webp|avif|gif|svg|jxl|ico))\?(no-inline|inline)$/i
 
 /** Resolves the imports that the transforms add. */
 export function resolveGenerated(id: string, importer: string | undefined): string | undefined {

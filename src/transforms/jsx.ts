@@ -2,14 +2,18 @@ import path from 'node:path'
 import MagicString from 'magic-string'
 import { parseSync } from 'vite'
 import type { Context } from '../context.ts'
+import { rewriteIconGroups } from '../favicon.ts'
 import { resolveImage, type ResolveId } from '../resolve.ts'
 import { rewriteImage, type Attribute, type Dialect, type ImageMarkup, type Tag } from '../rewrite.ts'
 import { descriptor } from '../srcset.ts'
+import { linkObjects, objectDialect, type LinkObject } from './links.ts'
 import {
   Imports,
+  constant,
   escapeAttribute,
   importedImages,
   removeUnusedImports,
+  unwrap,
   walk,
   type Node,
   type ResolveImport,
@@ -30,25 +34,6 @@ function styleObject(css: string): string {
       value!,
     ])
   return JSON.stringify(Object.fromEntries(entries))
-}
-
-function unwrap(node: Node): Node {
-  while (
-    node &&
-    /^(?:ParenthesizedExpression|TSAsExpression|TSNonNullExpression|TSSatisfiesExpression)$/.test(node.type)
-  ) {
-    node = node.expression
-  }
-  return node
-}
-
-function constant(value: Node): string | undefined {
-  // An attribute without a value, like `hidden`.
-  if (value === null) return ''
-  const node = unwrap(value.type === 'JSXExpressionContainer' ? value.expression : value)
-  if (node.type === 'Literal' && /^(?:string|number)$/.test(typeof node.value)) return String(node.value)
-  if (node.type === 'TemplateLiteral' && node.expressions.length === 0) return node.quasis[0].value.cooked
-  return undefined
 }
 
 /** Names that are declared anywhere below the top level imports, and may shadow them. */
@@ -98,41 +83,40 @@ export interface JsxJob {
   fileOf(name: string): string | undefined
 }
 
-/** Rewrites one image. `names` collects the imports that it needs. */
-export function rewriteJsxImage(job: JsxJob, { node, picture }: JsxImage, names: Imports): Promise<void> {
-  const { context, code, id, output } = job
-  const toTag = (element: Node): Tag => {
-    const { name, attributes } = element.openingElement
-    const list: Attribute[] = []
-    let spread: number | undefined
-    for (const node of attributes) {
-      if (node.type === 'JSXSpreadAttribute') {
-        spread = node.start
-        continue
-      }
-      const expression =
-        node.value?.type === 'JSXExpressionContainer' ? unwrap(node.value.expression) : undefined
-      list.push({
-        name: String(node.name.name?.name ?? node.name.name).toLowerCase(),
-        start: node.start,
-        end: node.end,
-        raw: code.slice(node.start, node.end),
-        value: constant(node.value),
-        file: expression?.type === 'Identifier' ? job.fileOf(expression.name) : undefined,
-      })
+function toTag({ code, fileOf }: JsxJob, element: Node): Tag {
+  const { name, attributes } = element.openingElement
+  const list: Attribute[] = []
+  let spread: number | undefined
+  for (const node of attributes) {
+    if (node.type === 'JSXSpreadAttribute') {
+      spread = node.start
+      continue
     }
-    return { start: element.start, end: element.end, nameEnd: name.end, attributes: list, spread }
+    const expression =
+      node.value?.type === 'JSXExpressionContainer' ? unwrap(node.value.expression) : undefined
+    list.push({
+      name: String(node.name.name?.name ?? node.name.name).toLowerCase(),
+      start: node.start,
+      end: node.end,
+      raw: code.slice(node.start, node.end),
+      value: constant(node.value),
+      file: expression?.type === 'Identifier' ? fileOf(expression.name) : undefined,
+    })
   }
+  return { start: element.start, end: element.end, nameEnd: name.end, attributes: list, spread }
+}
 
+/** `names` collects the imports that an element needs. */
+function dialectFor({ context, id, resolve }: JsxJob, names: Imports): Dialect {
   const from = path.dirname(id)
-  const dialect: Dialect = {
-    resolve: (url) => resolveImage({ url, from, config: context.config, resolveId: job.resolve }),
+  return {
+    resolve: (url, only) => resolveImage({ url, from, config: context.config, resolveId: resolve, only }),
     attribute: (name, value) =>
       name === 'style'
         ? `style={${styleObject(value)}}`
         : `${REACT_NAMES[name] ?? name}="${escapeAttribute(value)}"`,
     files(name, candidates) {
-      if (name === 'src') return `src={${names.name(candidates[0]!)}}`
+      if (name !== 'srcset') return `${name}={${names.name(candidates[0]!)}}`
       const list = candidates.map((candidate) => `\${${names.name(candidate)}}${descriptor(candidate)}`)
       return `srcSet={\`${list.join(', ')}\`}`
     },
@@ -140,8 +124,12 @@ export function rewriteJsxImage(job: JsxJob, { node, picture }: JsxImage, names:
     close: ' />',
     needsImports: true,
   }
+}
 
-  const markup: ImageMarkup = { img: toTag(node) }
+/** Rewrites one image. `names` collects the imports that it needs. */
+export function rewriteJsxImage(job: JsxJob, { node, picture }: JsxImage, names: Imports): Promise<void> {
+  const { context, code, id, output } = job
+  const markup: ImageMarkup = { img: toTag(job, node) }
   if (picture) {
     const children = picture.children.filter((child: Node) => {
       if (child.type === 'JSXText') return child.value.trim() !== ''
@@ -149,12 +137,34 @@ export function rewriteJsxImage(job: JsxJob, { node, picture }: JsxImage, names:
     })
     const sources = children.filter((child: Node) => child.openingElement?.name.name === 'source')
     markup.picture = {
-      tag: toTag(picture),
-      sources: sources.map(toTag),
+      tag: toTag(job, picture),
+      sources: sources.map((source: Node) => toTag(job, source)),
       dynamic: children.length !== sources.length + 1 || !children.includes(node),
     }
   }
-  return rewriteImage({ context, dialect, code, id, output }, markup)
+  return rewriteImage({ context, dialect: dialectFor(job, names), code, id, output }, markup)
+}
+
+/** Finds links that are next to each other. New ones can only be written between other elements. */
+function findLinks(program: Node): Node[][] {
+  const groups: Node[][] = []
+  walk(program, (node) => {
+    if (node.type !== 'JSXElement' && node.type !== 'JSXFragment') return
+    const links = node.children.filter((child: Node) => child.openingElement?.name.name === 'link')
+    if (links.length > 0) groups.push(links)
+  })
+  return groups
+}
+
+/** Completes the icons, which can be elements or the objects that routers want. */
+async function rewriteIcons(job: JsxJob, links: Node[][], objects: LinkObject[][], names: Imports) {
+  const { context, code, id, output, fileOf } = job
+  const elements = links.map((group) => group.map((link) => toTag(job, link)))
+  const dialect = dialectFor(job, names)
+  await rewriteIconGroups({ context, code, id, output, dialect }, elements)
+  if (context.icons.has(id)) return
+  const tags = objects.map((group) => group.map((link) => link.toTag(code, fileOf)))
+  await rewriteIconGroups({ context, code, id, output, dialect: objectDialect(dialect, names) }, tags)
 }
 
 export async function transformJsx(
@@ -167,15 +177,21 @@ export async function transformJsx(
   // Leave syntax errors to the plugin that compiles the file. It explains them better.
   if (errors.length > 0) return undefined
   const found = findImages(program)
-  if (found.length === 0) return undefined
+  const links = findLinks(program)
+  const objects = linkObjects(program)
+  if (found.length + links.length + objects.length === 0) return undefined
 
   const { files, statements: own } = await importedImages(program.body, resolve.import)
   const shadowed = files.size > 0 ? declaredNames(program) : new Set<string>()
-  const imports = Imports.forElements(found, code)
+  // The last one is for the icons.
+  const imports = Imports.forElements([...found, undefined], code)
   const output = new MagicString(code)
   const fileOf = (name: string) => (shadowed.has(name) ? undefined : files.get(name))
   const job: JsxJob = { context, code, id, output, resolve: resolve.url, fileOf }
-  await Promise.all(found.map((image, index) => rewriteJsxImage(job, image, imports[index]!)))
+  await Promise.all([
+    ...found.map((image, index) => rewriteJsxImage(job, image, imports[index]!)),
+    rewriteIcons(job, links, objects, imports.at(-1)!),
+  ])
   if (!output.hasChanged()) return undefined
   removeUnusedImports(output, own)
 

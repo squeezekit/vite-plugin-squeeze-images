@@ -7,7 +7,7 @@ import { MIME, type SourceFormat } from './encoder.ts'
 import type { Candidate } from './picture.ts'
 import { PREFIX, checkLink, explain, find, hasRel, lineAt, removal, type Job, type Tag } from './rewrite.ts'
 import { descriptor, parseSrcset } from './srcset.ts'
-import { escapeAttribute, relativeUrls } from './transforms/shared.ts'
+import { escapeAttribute } from './transforms/shared.ts'
 
 /** What browsers load first for an image that the plugin changed. */
 export interface Shown {
@@ -77,7 +77,11 @@ function pointTo(
 }
 
 /** Step 1: changes links to images that are in the same HTML file. */
-export async function rewritePreloads(job: Job, links: Tag[]): Promise<void> {
+export async function rewritePreloads(
+  job: Job,
+  links: Tag[],
+  write: (candidates: Candidate[]) => string,
+): Promise<void> {
   const { context, dialect, code, id, output } = job
   const shown = (context.shown.get(id) ?? []).toSorted((a, b) => a.start - b.start)
   await Promise.all(
@@ -89,7 +93,7 @@ export async function rewritePreloads(job: Job, links: Tag[]): Promise<void> {
           shown,
           found.flatMap((resolution) => ('file' in resolution ? resolution.file : [])),
         )
-        if (image) pointTo(job, link, image, (candidates) => relativeUrls(path.dirname(id), candidates))
+        if (image) pointTo(job, link, image, write)
       } catch (error) {
         explain(context, error, id, lineAt(code, link.start), find(link, 'href')?.value ?? '<link>')
         // Step 2 and other instances of the plugin have to know about it too.

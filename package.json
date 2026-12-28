@@ -64,6 +64,7 @@
     "build": "tsdown",
     "dev": "tsdown --watch",
     "test": "vp test run",
+    "test:frameworks": "npm ci --prefix test/frameworks && vp test run --config test/frameworks/vite.config.ts",
     "check": "vp fmt --check && vp lint && tsc -p .",
     "fix": "vp fmt && vp lint --fix",
     "prepack": "npm run build"

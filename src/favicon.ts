@@ -6,7 +6,7 @@ import type { Variant } from './encoder.ts'
 import { ICO_LIMIT, IconMaker, TOUCH_SIZE, readIcon, type IconSource } from './icons.ts'
 import type { FaviconOptions } from './options.ts'
 import { Skip, planWidths } from './picture.ts'
-import { resolveImage } from './resolve.ts'
+import type { ResolveRequest } from './resolve.ts'
 import {
   PREFIX,
   checkLink,
@@ -15,13 +15,13 @@ import {
   hasRel,
   lineAt,
   removal,
+  type Dialect,
   type Edit,
   type Job,
   type Tag,
 } from './rewrite.ts'
-import { relativeUrls } from './transforms/shared.ts'
 
-/** What one HTML file needs when the output is written. */
+/** What the icons of one file need when the output is written. */
 export interface PageIcons {
   /** The generated ICO file, for requests to `/favicon.ico`. */
   ico?: string
@@ -29,10 +29,19 @@ export interface PageIcons {
   manifests: Map<string, IconSource>
 }
 
-const ICONS = { pattern: /\.(?:svg|png|jpe?g|webp|avif|ico)$/i, name: 'SVG, PNG, JPEG, WebP, AVIF or ICO' }
-const MANIFESTS = { pattern: /\.(?:json|webmanifest)$/i, name: 'JSON or WEBMANIFEST' }
+const ICONS: NonNullable<ResolveRequest['only']> = {
+  pattern: /\.(?:svg|png|jpe?g|webp|avif|ico)$/i,
+  name: 'SVG, PNG, JPEG, WebP, AVIF or ICO',
+}
+const MANIFESTS: NonNullable<ResolveRequest['only']> = {
+  pattern: /\.(?:json|webmanifest)$/i,
+  name: 'JSON or WEBMANIFEST',
+}
 /** Android uses the small one on the home screen and the large one while an app starts. */
 const MANIFEST_SIZES = [192, 512]
+
+/** Whether a link is for the icons of a site. */
+export const isIconLink = (link: Tag): boolean => isIcon(link) || isTouchIcon(link) || isManifest(link)
 
 const isIcon = (link: Tag): boolean => hasRel(link, /^icon$/i)
 const isTouchIcon = (link: Tag): boolean => hasRel(link, /^apple-touch-icon(?:-precomposed)?$/i)
@@ -45,8 +54,6 @@ function declaredSize(link: Tag): number | undefined {
   const [, width, height] = /^\s*(\d+)x(\d+)\s*$/i.exec(find(link, 'sizes')?.value ?? '') ?? []
   return width && width === height ? Number(width) : undefined
 }
-
-type LinkJob = Omit<Job, 'dialect'>
 
 /** The colors a visitor chose for all websites. An empty one means that the link is for both. */
 type Scheme = 'light' | 'dark' | ''
@@ -94,38 +101,71 @@ function planSets(own: OwnIcon[]): IconSet[] {
 }
 
 /** Points an existing link at a generated PNG file. */
-function pointTo(link: Tag, href: string, size: number): Edit {
+function pointTo({ dialect }: Job, link: Tag, href: string, size: number): Edit {
   const values: [name: string, text: string][] = [
     ['href', href],
-    ['type', 'type="image/png"'],
-    ['sizes', `sizes="${square(size)}"`],
+    ['type', dialect.attribute('type', 'image/png')],
+    ['sizes', dialect.attribute('sizes', square(size))],
   ]
   return (output) => {
     for (const [name, text] of values) {
       const attribute = find(link, name)
       if (attribute) output.overwrite(attribute.start, attribute.end, text)
-      else output.appendLeft(link.nameEnd, ` ${text}`)
+      else output.appendLeft(link.nameEnd, dialect.objects ? ` ${text},` : ` ${text}`)
     }
   }
 }
 
-async function planIcons(job: LinkJob, links: Tag[], favicon: Required<FaviconOptions>): Promise<Edit[]> {
-  const { context, code, id } = job
+/** Writes a new link. */
+const writeLink = ({ objects, close }: Dialect, attributes: string[]): string =>
+  objects ? `{ ${attributes.join(', ')} }` : `<link ${attributes.join(' ')}${close}`
+
+/** Finds the file of a link. */
+async function fileOf({ dialect }: Job, link: Tag, only: ResolveRequest['only']): Promise<string> {
+  const href = find(link, 'href')
+  if (href?.file) return href.file
+  if (href && href.value === undefined) throw new Skip('href is only known at runtime')
+  const url = href?.value?.trim()
+  if (!url) throw new Skip('no href')
+  const resolution = await dialect.resolve(url, only)
+  if ('file' in resolution) return resolution.file
+  throw Object.assign(new Skip(resolution.skip), { url, missing: resolution.missing })
+}
+
+/** Imports the author's own relative file, for file types where Vite leaves it alone. */
+async function importIcon(job: Job, link: Tag): Promise<Edit[]> {
+  const { dialect } = job
+  const href = find(link, 'href')
+  if (!dialect.needsImports || !href?.value || href.value.trim().startsWith('/')) return []
+  const resolution = await dialect.resolve(href.value.trim(), ICONS)
+  if (!('file' in resolution)) return []
+  const text = dialect.files('href', [{ file: resolution.file, bytes: 0 }])
+  return [(output) => output.overwrite(href.start, href.end, text)]
+}
+
+/**
+ * Links to the author's own file. Vite puts small files that a script imports into the page, but
+ * Chromium only prefers an SVG over the other icons when its URL ends with `.svg`.
+ */
+function keepFile({ dialect }: Job, link: Tag, { file, bytes }: IconSource): Edit[] {
+  const href = find(link, 'href')!
+  if (!dialect.needsImports || href.value?.trim().startsWith('/')) return []
+  const text = dialect.files('href', [{ file, bytes }])
+  return [(output) => output.overwrite(href.start, href.end, text)]
+}
+
+async function planIcons(job: Job, links: Tag[], favicon: Required<FaviconOptions>): Promise<Edit[]> {
+  const { context, code, id, dialect } = job
   const { config, encoder, options, report } = context
-  const from = path.dirname(id)
   const maker = new IconMaker(encoder, options.encode.png, favicon)
   const inPublic = (name: string): boolean =>
     Boolean(config.publicDir) && existsSync(path.join(config.publicDir, name))
 
   const locate = async (link: Tag) => {
-    const url = find(link, 'href')?.value?.trim()
-    if (!url) throw new Skip('no href')
-    const resolution = await resolveImage({ url, from, config, html: true, only: ICONS })
-    if (!('file' in resolution)) {
-      throw Object.assign(new Skip(resolution.skip), { url, missing: resolution.missing })
-    }
-    const { file } = resolution
+    if (link.spread !== undefined) throw new Skip('a spread may override href')
+    const file = await fileOf(job, link, ICONS)
     if (!context.accepts(file)) throw new Skip('excluded by include/exclude')
+    context.watch?.(file)
     return { link, icon: /\.ico$/i.test(file) ? undefined : await readIcon(encoder, file) }
   }
 
@@ -155,27 +195,31 @@ async function planIcons(job: LinkJob, links: Tag[], favicon: Required<FaviconOp
   const after: string[] = []
   const href = (variant: Variant, { file }: IconSource): string => {
     report.icon(file, [{ name: path.basename(variant.file), bytes: variant.bytes }])
-    return `href="${relativeUrls(from, [variant])}"`
+    return dialect.files('href', [{ file: variant.file, bytes: variant.bytes }])
   }
 
   // PNG links the author wrote keep their place, but do not need more pixels than they promise.
   const present: Record<Scheme, Set<number>> = { '': new Set(), light: new Set(), dark: new Set() }
   for (const { link, icon, scheme } of own) {
-    if (!icon) continue
+    if (!icon) {
+      edits.push(...(await importIcon(job, link)))
+      continue
+    }
     if (icon.vector) {
       const smaller = await context.svg?.(icon.file)
       if (smaller && smaller.file !== icon.file) {
         const attribute = find(link, 'href')!
-        const text = `href="${relativeUrls(from, [smaller])}"`
+        const text = dialect.files('href', [{ file: smaller.file, bytes: smaller.bytes }])
         edits.push((output) => output.overwrite(attribute.start, attribute.end, text))
-      }
+      } else edits.push(...keepFile(job, link, icon))
       continue
     }
     const best = largest(own.filter((other) => other.scheme === scheme)) ?? icon
     const size = Math.min(declaredSize(link) ?? sizesOf(best).at(-1)!, icon.size)
     present[scheme].add(size)
     const png = await maker.png(icon, size)
-    if (icon.size > size || png.bytes < icon.bytes) edits.push(pointTo(link, href(png, icon), size))
+    if (icon.size > size || png.bytes < icon.bytes) edits.push(pointTo(job, link, href(png, icon), size))
+    else edits.push(...keepFile(job, link, icon))
   }
 
   const small = (icon: IconSource): number[] => sizesOf(icon).filter((size) => size <= ICO_LIMIT)
@@ -184,15 +228,18 @@ async function planIcons(job: LinkJob, links: Tag[], favicon: Required<FaviconOp
     inPublic('favicon.ico') || own.some((link) => !link.icon && (!link.scheme || link.scheme === scheme))
   if (small(source).length > 0 && !hasIco('')) page.ico = (await maker.ico(source, small(source))).file
   for (const { source: icon, scheme } of sets) {
-    const media = scheme && ` media="(prefers-color-scheme: ${scheme})"`
+    const media = scheme ? [dialect.attribute('media', `(prefers-color-scheme: ${scheme})`)] : []
+    const rel = dialect.attribute('rel', 'icon')
     if (small(icon).length > 0 && !hasIco(scheme)) {
       const ico = await maker.ico(icon, small(icon))
-      before.push(`<link rel="icon" ${href(ico, icon)} sizes="${small(icon).map(square).join(' ')}"${media}>`)
+      const sizes = dialect.attribute('sizes', small(icon).map(square).join(' '))
+      before.push(writeLink(dialect, [rel, href(ico, icon), sizes, ...media]))
     }
     for (const size of sizesOf(icon)) {
       if (size <= ICO_LIMIT || present[scheme].has(size) || present[''].has(size)) continue
       const png = await maker.png(icon, size)
-      before.push(`<link rel="icon" type="image/png" sizes="${square(size)}" ${href(png, icon)}${media}>`)
+      const [type, sizes] = [dialect.attribute('type', 'image/png'), dialect.attribute('sizes', square(size))]
+      before.push(writeLink(dialect, [rel, type, sizes, href(png, icon), ...media]))
     }
   }
 
@@ -200,17 +247,22 @@ async function planIcons(job: LinkJob, links: Tag[], favicon: Required<FaviconOp
     if (!icon) continue
     if (icon.vector) {
       // iOS ignores SVG files here.
-      edits.push(pointTo(link, href(await maker.touch(icon)!, icon), TOUCH_SIZE))
+      edits.push(pointTo(job, link, href(await maker.touch(icon)!, icon), TOUCH_SIZE))
       continue
     }
     const size = Math.min(declaredSize(link) ?? TOUCH_SIZE, icon.size)
     const png = await maker.png(icon, size, 'apple-touch-icon')
-    if (icon.size > size || png.bytes < icon.bytes) edits.push(pointTo(link, href(png, icon), size))
+    if (icon.size > size || png.bytes < icon.bytes) edits.push(pointTo(job, link, href(png, icon), size))
+    else edits.push(...keepFile(job, link, icon))
   }
   if (ownTouch.length === 0 && !inPublic('apple-touch-icon.png')) {
     const touch = maker.touch(source)
     if (touch) {
-      after.push(`<link rel="apple-touch-icon" sizes="${square(TOUCH_SIZE)}" ${href(await touch, source)}>`)
+      const [rel, sizes] = [
+        dialect.attribute('rel', 'apple-touch-icon'),
+        dialect.attribute('sizes', square(TOUCH_SIZE)),
+      ]
+      after.push(writeLink(dialect, [rel, sizes, href(await touch, source)]))
     } else {
       const where = `${report.relative(id)}:${lineAt(code, icons[0]!.start)}`
       report.skipped(where, 'apple-touch-icon', `the icon is smaller than ${TOUCH_SIZE}px`)
@@ -218,8 +270,7 @@ async function planIcons(job: LinkJob, links: Tag[], favicon: Required<FaviconOp
   }
 
   for (const link of links.filter(isManifest)) {
-    const url = find(link, 'href')?.value?.trim() ?? ''
-    const resolution = await resolveImage({ url, from, config, html: true, only: MANIFESTS })
+    const resolution = await dialect.resolve(find(link, 'href')?.value?.trim() ?? '', MANIFESTS)
     // Vite does not read manifests, so only those in the public folder can point to icons at all.
     if (!('file' in resolution) || !config.publicDir) continue
     if (resolution.file.startsWith(path.join(config.publicDir, path.sep))) {
@@ -229,7 +280,8 @@ async function planIcons(job: LinkJob, links: Tag[], favicon: Required<FaviconOp
   context.icons.set(id, page)
 
   // New links go on their own line when the author's links do.
-  const separator = /\r?\n[ \t]*$/.exec(code.slice(0, icons[0]!.start))?.[0] ?? ''
+  const line = /\r?\n[ \t]*$/.exec(code.slice(0, icons[0]!.start))?.[0]
+  const separator = dialect.objects ? `,${line ?? ' '}` : (line ?? '')
   edits.push((output) => {
     output.appendLeft(icons[0]!.start, before.map((link) => link + separator).join(''))
     output.appendLeft(icons.at(-1)!.end, after.map((link) => separator + link).join(''))
@@ -237,8 +289,11 @@ async function planIcons(job: LinkJob, links: Tag[], favicon: Required<FaviconOp
   return edits
 }
 
-/** Completes the icons of an HTML file. Nothing is changed when any step fails. */
-export async function rewriteFavicon(job: LinkJob, links: Tag[]): Promise<void> {
+/**
+ * Completes the icons of a page. `links` are those that belong together, in the order of the file.
+ * Nothing is changed when any step fails.
+ */
+export async function rewriteFavicon(job: Job, links: Tag[]): Promise<void> {
   const { context, code, id, output } = job
   const { favicon } = context.options
   context.icons.delete(id)
@@ -248,15 +303,47 @@ export async function rewriteFavicon(job: LinkJob, links: Tag[]): Promise<void> 
   const own = attributes.filter(({ name }) => name.startsWith(PREFIX))
   let edits: Edit[] = []
   let skipped = false
+  const fail = (error: unknown): void => {
+    skipped = explain(context, error, id, lineAt(code, first.start), find(first, 'href')?.value ?? '<link>')
+  }
   try {
     checkLink(attributes)
-    // Dev shows the icon as it is, like it does for all images.
-    if (!context.dev) edits = await planIcons(job, links, favicon)
+    try {
+      if (context.stays) throw new Skip(context.stays)
+      // Dev shows the icon as it is, like it does for all images.
+      if (!context.dev) edits = await planIcons(job, links, favicon)
+    } catch (error) {
+      fail(error)
+    }
+    if (context.dev || skipped) {
+      edits = (await Promise.all(links.map((link) => importIcon(job, link)))).flat()
+    }
   } catch (error) {
-    skipped = explain(context, error, id, lineAt(code, first.start), find(first, 'href')?.value ?? '<link>')
+    fail(error)
   }
   if (!skipped || context.last) for (const attribute of own) removal(code, attribute)(output)
   for (const edit of edits) edit(output)
+}
+
+/**
+ * Completes the icons in a component. Each group has the links that are next to each other,
+ * because new ones can only be written there.
+ */
+export async function rewriteIconGroups(job: Job, groups: Tag[][]): Promise<void> {
+  const { context, code, id } = job
+  const [group, ...others] = groups
+    .map((links) => links.filter(isIconLink))
+    .filter((links) => links.some(isIcon))
+  if (!group || others.length === 0) return rewriteFavicon(job, group ?? [])
+  context.icons.delete(id)
+  if (!context.options.favicon) return
+  explain(
+    context,
+    new Skip('icons in several places of one file'),
+    id,
+    lineAt(code, group[0]!.start),
+    '<link>',
+  )
 }
 
 /** How to add files to the output. */

@@ -18,6 +18,7 @@ Important details:
 - Angular is not supported, because `ng build` does not use Vite.
 - Images in Markdown work with VitePress 2, `@mdx-js/rollup`, mdsvex and `unplugin-vue-markdown`. For the last two, `squeezeImages()` has to come behind their plugin.
 - Astro is not supported. It has its own `<Picture>` component.
+- Tested with SvelteKit 3, React Router 8 and Nuxt 4. Icons work in components (`<svelte:head>`, JSX, `links`, `useHead()`), and images and icons in `app.html` of SvelteKit.
 - Images that are remote or only known at runtime are skipped.
 - Settings go into the plugin options, `SQUEEZEKIT_IMAGE_*` environment variables or `data-srcset-*` attributes. There are no command line flags.
 

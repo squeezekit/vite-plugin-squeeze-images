@@ -17,7 +17,7 @@ After a build, your page has:
 <link rel="apple-touch-icon" sizes="180x180" href="/assets/apple-touch-icon-u74nibE4.png" />
 ```
 
-This works for `<link>` elements in HTML files. There is nothing to turn on.
+This works in HTML files, and [in components and frameworks](#icons-in-components-and-frameworks). There is nothing to turn on.
 
 ## What you get
 
@@ -81,6 +81,49 @@ Chrome and Edge follow `media`. Firefox and Safari do not look at it, and use th
 
 An SVG can also contain both versions, with `@media (prefers-color-scheme: dark)` in its `<style>`. Then one link is enough, but the ICO and PNG files only show the light version.
 
+## Icons in components and frameworks
+
+Many frameworks have no HTML file, and icons are in a component. Import the file, or use a path in `public/`.
+
+In Svelte, use `<svelte:head>`. This is what new SvelteKit projects have:
+
+```svelte
+<script>
+  import logo from '$lib/assets/logo.svg'
+</script>
+
+<svelte:head>
+  <link rel="icon" href={logo} />
+</svelte:head>
+```
+
+In JSX, put the link next to other elements, or into a fragment:
+
+```jsx
+import logo from './logo.svg'
+
+export default function Head() {
+  return (
+    <>
+      <link rel="icon" href={logo} />
+      <title>My site</title>
+    </>
+  )
+}
+```
+
+React Router, TanStack Start and Nuxt also take links as a list of objects. The new ones are added to the same list:
+
+```js
+import logo from './logo.svg'
+
+export const links = () => [{ rel: 'icon', href: logo }]
+```
+
+In Nuxt, write `useHead({ link: [{ rel: 'icon', href: logo }] })` into the `<script setup>` of `app.vue`.
+
+All icons of a page have to be in the same place of a file, so that the plugin sees which ones belong together. `app.html` of SvelteKit [works too](frameworks.md#sveltekit-and-react-router).
+
 ## Icons you already have
 
 The plugin keeps them and adds what is missing:
@@ -104,6 +147,7 @@ It does not change a manifest that already lists icons, and does not create one.
 
 ## Limits
 
-- Icons in `<svelte:head>`, in React components and in templates such as `app.html` of SvelteKit are not processed.
+- Icons in config files, such as `app.head` in `nuxt.config.ts` or `head` in VitePress, are not processed.
+- An icon is only processed when its file is certain. `href={dark ? a : b}` stays the same.
 - The icons are drawn without a browser. Scripts, web fonts and `prefers-color-scheme` in an SVG have no effect on the created files. The SVG itself is not changed, so dark mode still works where browsers support it.
 - In dev, your page keeps its own icon. The others are only created in a build.

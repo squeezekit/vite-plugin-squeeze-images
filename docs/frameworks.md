@@ -129,7 +129,13 @@ This works for CSS, Sass, Less, Stylus and CSS Modules, for files loaded with `@
 
 ## Frameworks based on Vite
 
-SvelteKit, React Router and others compile components with Vite, and the plugin processes those the same way. Add it next to the plugin of the framework:
+SvelteKit, React Router, Nuxt and others compile components with Vite, and the plugin processes those the same way. We test every change with small projects in SvelteKit 3, React Router 8 and Nuxt 4. If something does not work with another framework, please [open an issue](https://github.com/squeezekit/vite-plugin-squeeze-images/issues).
+
+Icons in components work too. [This is how to write them](favicon.md#icons-in-components-and-frameworks).
+
+### SvelteKit and React Router
+
+Add the plugin next to the one of the framework:
 
 ```js
 import { sveltekit } from '@sveltejs/kit/vite'
@@ -141,9 +147,33 @@ export default defineConfig({
 })
 ```
 
-These frameworks create their HTML themselves, so images and favicons in HTML templates such as `app.html` are not processed.
+In `app.html` of SvelteKit, images and icons are processed when their URL starts with `%sveltekit.assets%/`:
 
-We tried version 0.1.0 with small apps in SvelteKit 3 and React Router 8, but there are no automatic tests for frameworks yet, and we have not tried others such as Nuxt. If something does not work, please [open an issue](https://github.com/squeezekit/vite-plugin-squeeze-images/issues).
+```html
+<link rel="icon" href="%sveltekit.assets%/logo.svg" /> <img src="%sveltekit.assets%/splash.jpg" alt="" />
+```
+
+### Nuxt
+
+Add the plugin to `vite.plugins` in `nuxt.config.ts`:
+
+```js
+import squeezeImages from '@squeezekit/vite-plugin-squeeze-images'
+
+export default defineNuxtConfig({
+  vite: { plugins: [squeezeImages()] },
+})
+```
+
+Images in components work with paths such as `~/assets/hero.jpg` and `/hero.jpg`. Three things are different, because Nuxt copies the folder `public/` itself:
+
+- The option [`public`](options.md#public) does nothing.
+- There is no copy of the icon at `/favicon.ico`. Browsers find it through the links.
+- Web app manifests get no icons.
+
+Nuxt normally lets browsers load all files of a page early. The plugin turns that off for its images, because a browser only needs one of the sizes.
+
+Nuxt hides the report. To see it, add `logLevel: 'info'` next to `plugins`.
 
 ## Mobile apps with Capacitor
 

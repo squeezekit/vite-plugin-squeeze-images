@@ -53,6 +53,7 @@ For favicons:
 | `the icon is smaller than 180px`                            | Use a larger file. Icons are never upscaled.                                        |
 | `an icon with a media attribute that is not a color scheme` | Nothing, or use `(prefers-color-scheme: light)` and `(prefers-color-scheme: dark)`. |
 | `there is only an icon for dark mode`                       | Add [an icon for light mode](favicon.md#icons-for-dark-mode).                       |
+| `icons in several places of one file`                       | Put [all icons next to each other](favicon.md#icons-in-components-and-frameworks).  |
 | `the manifest already has icons`                            | Nothing, or remove `icons` from the manifest to get new ones.                       |
 
 When all images in Markdown files are missing in the report, the plugin may be [in the wrong place](frameworks.md#markdown-and-mdx) in `plugins`.

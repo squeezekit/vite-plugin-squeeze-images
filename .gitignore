@@ -6,4 +6,8 @@ dist/
 .vite/
 coverage/
 test/.tmp/
+test/frameworks/.tmp/
 playground/**/*.jpg
+.svelte-kit/
+.nuxt/
+.react-router/
