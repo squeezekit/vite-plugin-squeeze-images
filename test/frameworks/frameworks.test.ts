@@ -101,6 +101,9 @@ describe.each(apps)('$name', (app) => {
     await mkdir(TMP, { recursive: true })
     await cp(path.join(FOLDER, 'apps', app.name), root, { recursive: true })
     const [large, small] = await Promise.all([jpeg(400, 300), jpeg(300, 200)])
+    // Git does not keep empty folders, such as `public/`.
+    const files = [...app.photos.large, ...app.photos.small]
+    for (const file of files) await mkdir(path.dirname(path.join(root, file)), { recursive: true })
     for (const file of app.photos.large) await writeFile(path.join(root, file), large)
     for (const file of app.photos.small) await writeFile(path.join(root, file), small)
     return root
