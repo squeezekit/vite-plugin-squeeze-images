@@ -171,6 +171,8 @@ Images in components work with paths such as `~/assets/hero.jpg` and `/hero.jpg`
 - There is no copy of the icon at `/favicon.ico`. Browsers find it through the links.
 - Web app manifests get no icons.
 
+Nuxt writes the `<style>` of Vue components into the HTML, and backgrounds in there stay as they are. Put them into a stylesheet that you add to [`css`](https://nuxt.com/docs/api/nuxt-config#css), or turn this off with `features: { inlineStyles: false }`.
+
 Nuxt normally lets browsers load all files of a page early. The plugin turns that off for its images, because a browser only needs one of the sizes.
 
 Nuxt hides the report. To see it, add `logLevel: 'info'` next to `plugins`.

@@ -440,7 +440,8 @@ export function squeezeImages(options: ImageOptions = {}): Plugin[] {
       const links = resolved.html ? { bundle, sourceOf, linksIn, inStyles: replaced } : undefined
       const unlinked = links ? finishPreloads(context, links) : []
       updateMetadata(bundle, replaced, this.environment.config.build)
-      stopPrefetching(bundle, context.config, context.cacheDir)
+      const inStyles = [...replaced.values()].flatMap((names) => [...names])
+      stopPrefetching(bundle, context.config, context.cacheDir, inStyles)
       if (resolved.app) removeUnused(bundle, [...replaced.keys(), ...unlinked])
     },
     writeBundle() {
