@@ -79,6 +79,13 @@ Pay with the GitHub organization of your company, so that the license belongs to
 
 Do you have a question, or do you need another way to pay? [Open an issue](https://github.com/squeezekit/vite-plugin-squeeze-images/issues/new?title=Company%20license) with the title "Company license". Issues are public, so do not write anything confidential.
 
+## Refunds
+
+You can use everything for free in development and in tests, so please try it before you pay. That is why payments are not refunded.
+
+- When you cancel, your license lasts until the end of the time you have paid for.
+- Did you pay twice, or choose the wrong license? [Open an issue](https://github.com/squeezekit/vite-plugin-squeeze-images/issues/new?title=Company%20license) within 14 days, and we correct it.
+
 ## Every version becomes MIT
 
 Four years after its release, a version changes to the [MIT license](https://opensource.org/license/mit), and all limits end for it. For example, a version from January 2027 becomes MIT in January 2031.
