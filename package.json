@@ -1,6 +1,6 @@
 {
   "name": "@squeezekit/vite-plugin-squeeze-images",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Vite plugin that turns plain <img> tags and existing srcsets into responsive AVIF/WebP <picture> markup at build time. Works with HTML, React, Vue, Svelte, Markdown and CSS.",
   "keywords": [
     "avif",
@@ -71,7 +71,7 @@
   },
   "dependencies": {
     "@lezer/markdown": "^1.8.3",
-    "@squeezekit/core": "^0.3.0",
+    "@squeezekit/core": "^0.3.1",
     "magic-string": "^1.5.3",
     "parse5": "^8.1.1",
     "sharp": "^0.35.6"

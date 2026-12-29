@@ -2,7 +2,7 @@
 
 This project follows [Semantic Versioning](https://semver.org).
 
-## Unreleased
+## 0.4.0
 
 - **Changed:** Images in [Markdown and MDX files](docs/frameworks.md#markdown-and-mdx) become a `<picture>` too, with VitePress 2, `@mdx-js/rollup`, mdsvex and `unplugin-vue-markdown`. The new option [`markdown: false`](docs/options.md#markdown) leaves these files alone
 - `<link rel="preload" as="image">` in HTML files loads the new file. Before, browsers loaded your original in addition to the new one. It works for images in HTML, in components and in [CSS backgrounds](docs/recipes.md#load-the-most-important-image-first)
@@ -11,7 +11,7 @@ This project follows [Semantic Versioning](https://semver.org).
 - Creates [favicons for dark mode](docs/favicon.md#icons-for-dark-mode), when an icon link has `media="(prefers-color-scheme: dark)"`. Before, all icons of such a page stayed as they were
 - **Changed:** Completes [icons in components](docs/favicon.md#icons-in-components-and-frameworks) too: in `<svelte:head>`, in JSX, in `links` of React Router and in `useHead()` of Nuxt. Before, only links in HTML files worked
 - Processes images and icons in [`app.html` of SvelteKit](docs/frameworks.md#sveltekit-and-react-router). SvelteKit does not warn about the plugin any more
-- Works with [Nuxt](docs/frameworks.md#nuxt). Before, Nuxt let browsers load all sizes of all images on a page, although they only need one of each. Images in `public/` were not found
+- Works with [Nuxt](docs/frameworks.md#nuxt). Before, Nuxt let browsers load all sizes of all images on a page, although they only need one of each. Images in `public/` were not found, and each image was encoded twice
 - Leaves images from `public/` alone in components that only run on the server, when the build of the server writes no images. Before, the page pointed to files that did not exist
 - Leaves GIF files alone that are transparent in browsers without saying so in the file. Before, the new files showed black or another color in these places
 - There is no warning "Image not found" any more for a relative URL that leads to a file in `public/` at runtime
