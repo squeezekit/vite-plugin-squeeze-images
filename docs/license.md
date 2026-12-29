@@ -54,13 +54,13 @@ You can change the packages for your own projects, and [pull requests](../CONTRI
 
 ## Prices
 
-| License    | For companies with                                          | One package     | Bundle: all packages |
-| ---------- | ----------------------------------------------------------- | --------------- | -------------------- |
-| Team       | more than US $500,000 a year **or** more than 50 people     | US $49 a month  | US $99 a month       |
-| Business   | more than US $1 million a year **or** more than 100 people  | US $149 a month | US $299 a month      |
-| Enterprise | more than US $10 million a year **or** more than 250 people | US $499 a month | US $999 a month      |
+| License    | For companies with                                          | One package                      | Bundle: all packages             |
+| ---------- | ----------------------------------------------------------- | -------------------------------- | -------------------------------- |
+| Team       | more than US $500,000 a year **or** more than 50 people     | US $49 a month or $490 a year    | US $99 a month or $990 a year    |
+| Business   | more than US $1 million a year **or** more than 100 people  | US $149 a month or $1,490 a year | US $299 a month or $2,990 a year |
+| Enterprise | more than US $10 million a year **or** more than 250 people | US $499 a month or $4,990 a year | US $999 a month or $9,990 a year |
 
-A year costs as much as ten months. For example, a Team license for the bundle costs US $990 a year.
+A year costs as much as ten months.
 
 The bundle covers websites and games. It also covers every single package, the `squeezekit` command, and new packages that come later. It costs about as much as two packages.
 
@@ -68,7 +68,16 @@ If more than one row fits, the last one counts. For example, a company with US $
 
 One license covers one company with all its projects and developers. It lasts for as long as you pay for it.
 
-To buy one, [open an issue](https://github.com/squeezekit/vite-plugin-squeeze-images/issues/new?title=Company%20license) with the title "Company license". Say whether you need the bundle or one package, and we find the right way to pay. Issues are public, so do not write anything confidential.
+## How to buy a license
+
+Licenses are sold on [GitHub Sponsors](https://github.com/sponsors/caglarenes). Choose the one with the right name and price:
+
+- **For a month:** it is under "Monthly". It renews until you cancel it.
+- **For a year:** it is under "One-time". It lasts for 12 months and does not renew by itself.
+
+Pay with the GitHub organization of your company, so that the license belongs to the company. The receipt from GitHub is your proof. With a license for one package, you choose the package, and you do not have to tell us which one.
+
+Do you have a question, or do you need another way to pay? [Open an issue](https://github.com/squeezekit/vite-plugin-squeeze-images/issues/new?title=Company%20license) with the title "Company license". Issues are public, so do not write anything confidential.
 
 ## Every version becomes MIT
 
